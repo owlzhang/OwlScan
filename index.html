@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>OwlScan - 实时生命体征 (v0.2 alpha)</title>
+  <title>OwlScan - 实时生命体征 (v0.2.1 alpha)</title>
   <style>
     :root {
       --bg: #05070a;
@@ -138,8 +138,8 @@
     .snr-badge { padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--text); font-weight: 500; }
 
     .wave-wrap {
-      position: relative; width: 100%; height: 54px; border-radius: 10px;
-      background: rgba(0, 0, 0, 0.45); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.06);
+      position: relative; width: 100%; height: 78px; border-radius: 10px;
+      background: rgba(0, 0, 0, 0.55); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.08);
     }
     #waveCanvas { width: 100%; height: 100%; display: block; }
 
@@ -228,7 +228,7 @@
         </div>
         <div class="topbar-right">
           <div class="pill" id="fpsBadge">0 FPS</div>
-          <button id="versionBtn" class="pill btn-version" type="button">v0.2 alpha</button>
+          <button id="versionBtn" class="pill btn-version" type="button">v0.2.1 alpha</button>
         </div>
       </div>
 
@@ -278,7 +278,7 @@
       <div class="modal-header">
         <div class="modal-title" id="modalTitle">
           OwlScan 更新内容
-          <span class="ver-tag">v0.2 alpha</span>
+          <span class="ver-tag">v0.2.1 alpha</span>
         </div>
       </div>
       <div class="modal-meta">
@@ -286,10 +286,10 @@
         <div>平台：Web App（适配三星 S26 Ultra）</div>
       </div>
       <ul class="changelog-list">
+        <li><strong>v0.2.1：</strong>底部 rPPG 波形图新增网格线与实时数值刻度（纵轴幅值 + 横轴 -5s~0s 时间标尺）</li>
         <li><strong>v0.2：</strong>正式更名为 OwlScan，为后续扩展血压、血氧（SpO₂）等生命体征预留架构</li>
         <li><strong>v0.2：</strong>新增 ROI 有效皮肤占比检测，额头被刘海遮挡时自动屏蔽（灰框显示），仅用干净双颊计算</li>
         <li><strong>v0.2：</strong>频谱上限提升至 190 BPM（适配儿童及运动后高心率），减弱低通滤波对高频脉搏的衰减</li>
-        <li><strong>v0.2：</strong>收紧高通去趋势窗口，进一步压制呼吸/晃动产生的 50~65 BPM 低频假峰</li>
         <li><strong>v0.1：</strong>实现前置摄像头人脸追踪、POS 算法、DFT 频谱估计与更新日志弹窗</li>
       </ul>
       <button id="closeModalBtn" class="btn-close" type="button">关闭</button>
@@ -677,35 +677,110 @@
       return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
     }
 
+    // 绘制带背景网格和数值刻度的波形图
     function drawWave(wave) {
-      const w = waveCanvas.width, h = waveCanvas.height;
+      const w = waveCanvas.width;
+      const h = waveCanvas.height;
+      const dpr = window.devicePixelRatio || 1;
       waveCtx.clearRect(0, 0, w, h);
 
-      waveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
-      waveCtx.lineWidth = 1;
-      waveCtx.beginPath(); waveCtx.moveTo(0, h / 2); waveCtx.lineTo(w, h / 2); waveCtx.stroke();
+      const padLeft = 36 * dpr;
+      const padRight = 8 * dpr;
+      const padTop = 8 * dpr;
+      const padBottom = 16 * dpr;
+      const plotW = Math.max(1, w - padLeft - padRight);
+      const plotH = Math.max(1, h - padTop - padBottom);
 
-      if (!wave || wave.length < 15) return;
-      const showLen = Math.min(wave.length, 150);
-      const start = wave.length - showLen;
-      let minV = Infinity, maxV = -Infinity;
-      for (let i = start; i < wave.length; i++) {
-        if (wave[i] < minV) minV = wave[i];
-        if (wave[i] > maxV) maxV = wave[i];
+      const secSpan = 5; // 横轴显示最近 5 秒（150 帧 @ 30Hz）
+      const showLen = secSpan * TARGET_FS;
+
+      // 1. 绘制纵横网格线
+      waveCtx.save();
+      waveCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      waveCtx.lineWidth = Math.max(1, 0.8 * dpr);
+
+      // 横轴：每秒一条竖线
+      for (let s = 0; s <= secSpan; s++) {
+        const x = padLeft + (s / secSpan) * plotW;
+        waveCtx.beginPath();
+        waveCtx.moveTo(x, padTop);
+        waveCtx.lineTo(x, padTop + plotH);
+        waveCtx.stroke();
       }
-      const range = Math.max(1e-5, maxV - minV);
-      const pad = h * 0.16;
 
+      // 纵轴：4 等分水平网格线（中间 0 基准线略亮）
+      const yTicks = [0, 0.25, 0.5, 0.75, 1];
+      yTicks.forEach((ratio) => {
+        const y = padTop + ratio * plotH;
+        waveCtx.strokeStyle = ratio === 0.5 ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.07)';
+        waveCtx.beginPath();
+        waveCtx.moveTo(padLeft, y);
+        waveCtx.lineTo(padLeft + plotW, y);
+        waveCtx.stroke();
+      });
+
+      // 2. 绘制时间轴标签 (-5s ~ 0s)
+      waveCtx.fillStyle = 'rgba(142, 160, 178, 0.78)';
+      waveCtx.font = `${9.5 * dpr}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      waveCtx.textAlign = 'center';
+      waveCtx.textBaseline = 'top';
+      for (let s = 0; s <= secSpan; s++) {
+        const x = padLeft + (s / secSpan) * plotW;
+        const label = s === secSpan ? '0s' : `-${secSpan - s}s`;
+        if (s === 0) waveCtx.textAlign = 'left';
+        else if (s === secSpan) waveCtx.textAlign = 'right';
+        else waveCtx.textAlign = 'center';
+        waveCtx.fillText(label, x, padTop + plotH + 3 * dpr);
+      }
+
+      // 计算当前波形极值（用于纵轴数值刻度）
+      let minV = -1, maxV = 1, hasWave = wave && wave.length >= 15;
+      let start = 0, actualLen = 0;
+      if (hasWave) {
+        actualLen = Math.min(wave.length, showLen);
+        start = wave.length - actualLen;
+        minV = Infinity; maxV = -Infinity;
+        for (let i = start; i < wave.length; i++) {
+          if (wave[i] < minV) minV = wave[i];
+          if (wave[i] > maxV) maxV = wave[i];
+        }
+        const absMax = Math.max(1e-4, Math.abs(minV), Math.abs(maxV));
+        minV = -absMax;
+        maxV = absMax;
+      }
+
+      // 3. 绘制纵轴幅值刻度标签（顶部/中部0/底部）
+      const fmtVal = (v) => {
+        const abs = Math.abs(v);
+        if (abs < 0.001) return '0';
+        return (v >= 0 ? '+' : '') + (v * 1000).toFixed(1);
+      };
+      waveCtx.textAlign = 'right';
+      waveCtx.textBaseline = 'middle';
+      waveCtx.fillStyle = 'rgba(142, 160, 178, 0.78)';
+      waveCtx.fillText(hasWave ? fmtVal(maxV) : '--', padLeft - 4 * dpr, padTop + 2 * dpr);
+      waveCtx.fillText('0', padLeft - 4 * dpr, padTop + plotH * 0.5);
+      waveCtx.fillText(hasWave ? fmtVal(minV) : '--', padLeft - 4 * dpr, padTop + plotH - 2 * dpr);
+      waveCtx.restore();
+
+      if (!hasWave) return;
+
+      // 4. 绘制 rPPG 波形曲线
+      const range = Math.max(1e-5, maxV - minV);
+      waveCtx.save();
       waveCtx.strokeStyle = '#ff4769';
-      waveCtx.lineWidth = Math.max(2, window.devicePixelRatio || 1.5);
-      waveCtx.lineJoin = 'round'; waveCtx.lineCap = 'round';
+      waveCtx.lineWidth = Math.max(1.8, 1.8 * dpr);
+      waveCtx.lineJoin = 'round';
+      waveCtx.lineCap = 'round';
       waveCtx.beginPath();
-      for (let i = 0; i < showLen; i++) {
-        const x = (i / (showLen - 1)) * w;
-        const y = h - pad - ((wave[start + i] - minV) / range) * (h - pad * 2);
-        if (i === 0) waveCtx.moveTo(x, y); else waveCtx.lineTo(x, y);
+      for (let i = 0; i < actualLen; i++) {
+        const x = padLeft + (i / (showLen - 1)) * plotW + (showLen - actualLen) / (showLen - 1) * plotW;
+        const y = padTop + plotH - ((wave[start + i] - minV) / range) * plotH;
+        if (i === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
       }
       waveCtx.stroke();
+      waveCtx.restore();
     }
 
     function drawOverlay(faces) {
