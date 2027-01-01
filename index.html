@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AI 人脸追踪 & rPPG 实时心率 (v2)</title>
+  <title>AI 人脸追踪 & rPPG 实时心率 (v0.2 alpha)</title>
   <style>
     :root {
       --bg: #05070a;
@@ -52,7 +52,11 @@
       top: max(12px, env(safe-area-inset-top));
       left: 14px; right: 14px; z-index: 10;
       display: flex; align-items: center; justify-content: space-between;
-      gap: 10px; pointer-events: none;
+      gap: 8px; pointer-events: none;
+    }
+
+    .topbar-right {
+      display: flex; align-items: center; gap: 6px;
     }
 
     .pill {
@@ -61,6 +65,19 @@
       background: var(--surface); border: 1px solid var(--border);
       backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
       font-size: 12px; font-weight: 500; color: var(--text);
+    }
+
+    .btn-version {
+      pointer-events: auto;
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 600;
+      transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .btn-version:active {
+      transform: scale(0.95);
+      background: rgba(0, 229, 160, 0.15);
+      border-color: rgba(0, 229, 160, 0.4);
     }
 
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
@@ -87,7 +104,7 @@
     .icon-frame::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
 
     .placeholder h1 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
-    .placeholder p { font-size: 13px; color: var(--muted); line-height: 1.55; max-width: 280px; }
+    .placeholder p { font-size: 13px; color: var(--muted); line-height: 1.55; max-width: 290px; }
 
     .error-banner {
       position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 48px);
@@ -141,6 +158,59 @@
     .btn-toggle:disabled { opacity: 0.6; cursor: wait; }
 
     .disclaimer { text-align: center; font-size: 10px; color: rgba(142, 160, 178, 0.72); }
+
+    /* 版本更新弹窗 */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .modal-backdrop.open { opacity: 1; pointer-events: auto; }
+    .modal-card {
+      width: 100%; max-width: 360px;
+      background: #10161e; border: 1px solid var(--border);
+      border-radius: 22px; padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      transform: translateY(10px) scale(0.97);
+      transition: transform 0.2s ease;
+    }
+    .modal-backdrop.open .modal-card { transform: translateY(0) scale(1); }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .ver-tag {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(0, 229, 160, 0.14); color: var(--accent);
+      border: 1px solid rgba(0, 229, 160, 0.35);
+    }
+    .modal-meta {
+      font-size: 12px; color: var(--muted);
+      padding-bottom: 12px; margin-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      line-height: 1.6;
+    }
+    .modal-meta strong { color: var(--text); }
+    .changelog-list {
+      list-style: none; display: flex; flex-direction: column; gap: 8px;
+      font-size: 13px; color: #d6e4f0; line-height: 1.5;
+      margin-bottom: 18px;
+    }
+    .changelog-list li { position: relative; padding-left: 16px; }
+    .changelog-list li::before {
+      content: "•"; position: absolute; left: 2px; color: var(--accent); font-weight: bold;
+    }
+    .btn-close {
+      width: 100%; height: 42px; border: 1px solid var(--border);
+      border-radius: 12px; background: rgba(255, 255, 255, 0.06);
+      color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn-close:active { background: rgba(255, 255, 255, 0.12); }
   </style>
 </head>
 <body>
@@ -156,7 +226,10 @@
           <span style="opacity:.35">|</span>
           <span id="engineTag" class="engine-tag">初始化中</span>
         </div>
-        <div class="pill" id="fpsBadge">0 FPS</div>
+        <div class="topbar-right">
+          <div class="pill" id="fpsBadge">0 FPS</div>
+          <button id="versionBtn" class="pill btn-version" type="button">v0.2 alpha</button>
+        </div>
       </div>
 
       <div id="errorBanner" class="error-banner"></div>
@@ -169,7 +242,7 @@
           </svg>
         </div>
         <h1>人脸追踪 &amp; rPPG 实时心率</h1>
-        <p>已修正额头与颧骨 ROI 定位，避开眼镜反光与嘴角区域，并采用 10 秒 30Hz 均匀重采样。</p>
+        <p>自动识别刘海/头发遮挡并屏蔽无效 ROI，同时放宽频谱上限至 190 BPM 以适配运动后高心率。</p>
       </div>
     </div>
 
@@ -183,7 +256,7 @@
           </div>
           <div class="metrics-right">
             <span id="snrBadge" class="snr-badge">等待人脸</span>
-            <span id="bufferText">采样缓冲: 0%</span>
+            <span id="bufferText">有效区: -- | 缓冲: 0%</span>
           </div>
         </div>
         <div class="wave-wrap">
@@ -195,7 +268,30 @@
       </div>
 
       <button id="toggleBtn" class="btn-toggle">启动摄像头</button>
-      <div class="disclaimer">仅用于 rPPG 算法演示，非医疗诊断依据 · 请保持光线均匀、额头无遮挡</div>
+      <div class="disclaimer">仅用于 rPPG 算法演示，非医疗诊断依据 · 灰色虚线框表示被遮挡已自动忽略</div>
+    </div>
+  </div>
+
+  <!-- 更新日志弹窗 -->
+  <div id="versionModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">
+          更新内容
+          <span class="ver-tag">v0.2 alpha</span>
+        </div>
+      </div>
+      <div class="modal-meta">
+        <div>制作者：<strong>owl 张大龙</strong></div>
+        <div>平台：Web App（适配三星 S26 Ultra）</div>
+      </div>
+      <ul class="changelog-list">
+        <li><strong>v0.2：</strong>新增 ROI 有效皮肤占比检测，额头被刘海遮挡时自动屏蔽（灰框显示），仅用干净双颊计算</li>
+        <li><strong>v0.2：</strong>频谱上限提升至 190 BPM（适配儿童及运动后高心率），减弱低通滤波对高频脉搏的衰减</li>
+        <li><strong>v0.2：</strong>收紧高通去趋势窗口，进一步压制呼吸/晃动产生的 50~65 BPM 低频假峰</li>
+        <li><strong>v0.1：</strong>实现前置摄像头人脸追踪、POS 算法、DFT 频谱估计与更新日志弹窗</li>
+      </ul>
+      <button id="closeModalBtn" class="btn-close" type="button">关闭</button>
     </div>
   </div>
 
@@ -223,6 +319,16 @@
     const bufferText = document.getElementById('bufferText');
     const progressFill = document.getElementById('progressFill');
 
+    const versionBtn = document.getElementById('versionBtn');
+    const versionModal = document.getElementById('versionModal');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+
+    versionBtn.addEventListener('click', () => versionModal.classList.add('open'));
+    closeModalBtn.addEventListener('click', () => versionModal.classList.remove('open'));
+    versionModal.addEventListener('click', (e) => {
+      if (e.target === versionModal) versionModal.classList.remove('open');
+    });
+
     let stream = null;
     let isRunning = false;
     let rafId = null;
@@ -234,16 +340,17 @@
     let lastFpsTime = performance.now();
     let lastDetectTime = 0;
     let currentFaces = [];
+    let lastRoiStatuses = []; // 记录每个 ROI 是否有效，用于画图区分颜色
 
-    // 关键改进：按真实时间窗口保存数据（10 秒窗口，最低 5 秒开始估算）
+    // 关键调整：放宽到 190 BPM，适配儿童与运动后高心率
     const WINDOW_MS = 10000;
-    const MIN_WINDOW_MS = 5000;
-    const TARGET_FS = 30;      // 重采样目标帧率 30Hz
-    const MIN_HZ = 0.85;       // 51 BPM（过滤呼吸/低频晃动）
-    const MAX_HZ = 2.67;       // 160 BPM
+    const MIN_WINDOW_MS = 4500;
+    const TARGET_FS = 30;
+    const MIN_HZ = 0.90;       // 54 BPM
+    const MAX_HZ = 3.17;       // 190 BPM
 
-    let rgbBuffer = [];        // [{t, r, g, b}]
-    let bpmHistory = [];       // 最近几次 BPM 用于中值滤波
+    let rgbBuffer = [];
+    let bpmHistory = [];
     let filteredWave = [];
     let lastBpmCalcTime = 0;
     let smoothedBpm = null;
@@ -334,10 +441,11 @@
         filteredWave = [];
         smoothedBpm = null;
         currentFaces = [];
+        lastRoiStatuses = [];
         bpmValue.textContent = '--';
         snrBadge.textContent = '采集中…';
         progressFill.style.width = '0%';
-        bufferText.textContent = '采样缓冲: 0%';
+        bufferText.textContent = '有效区: -- | 缓冲: 0%';
 
         placeholder.classList.add('hidden');
         statusDot.className = 'dot active';
@@ -374,7 +482,7 @@
       fpsBadge.textContent = '0 FPS';
       bpmValue.textContent = '--';
       snrBadge.textContent = '等待人脸';
-      bufferText.textContent = '采样缓冲: 0%';
+      bufferText.textContent = '有效区: -- | 缓冲: 0%';
       progressFill.style.width = '0%';
 
       toggleBtn.classList.remove('running');
@@ -383,20 +491,19 @@
 
     toggleBtn.addEventListener('click', () => (isRunning ? stopCamera() : startCamera()));
 
-    // 关键修正：额头框移到眼镜和眉毛上方；双颊框移到颧骨下方（避开眼镜、鼻翼、胡须）
     function getROIs(face) {
       const { x, y, width: w, height: h } = face;
       return [
-        // 额头（在 MediaPipe 检测框上方延伸）
-        { name: 'FH', x: x + w * 0.25, y: Math.max(0, y - h * 0.16), w: w * 0.50, h: h * 0.18 },
-        // 左颧骨下方皮肤
-        { name: 'LC', x: x + w * 0.10, y: y + h * 0.36, w: w * 0.19, h: h * 0.15 },
-        // 右颧骨下方皮肤
-        { name: 'RC', x: x + w * 0.71, y: y + h * 0.36, w: w * 0.19, h: h * 0.15 }
+        // 额头（可能被刘海遮挡，后续通过皮肤占比自动决定是否启用）
+        { name: '额', x: x + w * 0.25, y: Math.max(0, y - h * 0.16), w: w * 0.50, h: h * 0.18 },
+        // 左颊（适当扩大，避开眼角和嘴角）
+        { name: '左颊', x: x + w * 0.08, y: y + h * 0.37, w: w * 0.22, h: h * 0.18 },
+        // 右颊
+        { name: '右颊', x: x + w * 0.70, y: y + h * 0.37, w: w * 0.22, h: h * 0.18 }
       ];
     }
 
-    // 带肤色像素过滤的 RGB 均值采样（排除眼镜框、强反光、头发）
+    // 逐 ROI 评估有效皮肤像素占比，自动屏蔽被头发/阴影遮挡的框
     function sampleROIsRGB(rois) {
       const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return null;
@@ -410,30 +517,53 @@
       }
       sampleCtx.drawImage(video, 0, 0, sw, sh);
 
-      let sumR = 0, sumG = 0, sumB = 0, count = 0;
+      let sumR = 0, sumG = 0, sumB = 0, totalValid = 0;
+      const statuses = [];
+      const activeNames = [];
 
       for (const roi of rois) {
         const rx = Math.max(0, Math.floor(roi.x * scale));
         const ry = Math.max(0, Math.floor(roi.y * scale));
         const rw = Math.max(1, Math.min(sw - rx, Math.floor(roi.w * scale)));
         const rh = Math.max(1, Math.min(sh - ry, Math.floor(roi.h * scale)));
-        if (rw <= 0 || rh <= 0) continue;
+        if (rw <= 0 || rh <= 0) {
+          statuses.push({ valid: false, ratio: 0 });
+          continue;
+        }
 
         const img = sampleCtx.getImageData(rx, ry, rw, rh).data;
+        let roiR = 0, roiG = 0, roiB = 0, validCount = 0, totalCount = 0;
+
         for (let i = 0; i < img.length; i += 8) {
           const r = img[i], g = img[i + 1], b = img[i + 2];
-          // 简单肤色与亮度过滤：排除过暗（镜框/头发）与过曝（镜片反光）
-          if (r > 60 && g > 40 && b > 20 && r < 245 && g < 240 && b < 235 && r > g && r > b) {
-            sumR += r; sumG += g; sumB += b; count++;
+          totalCount++;
+          // 更严格的肤色判定：排除黑发、阴影及过曝反光
+          if (r > 70 && g > 45 && b > 25 && r < 245 && g < 238 && b < 230 && r > g + 8 && r > b + 12) {
+            roiR += r; roiG += g; roiB += b;
+            validCount++;
           }
+        }
+
+        const ratio = totalCount > 0 ? validCount / totalCount : 0;
+        const isValid = ratio >= 0.30 && validCount >= 18;
+        statuses.push({ valid: isValid, ratio });
+
+        if (isValid) {
+          sumR += roiR; sumG += roiG; sumB += roiB;
+          totalValid += validCount;
+          activeNames.push(roi.name);
         }
       }
 
-      if (count < 20) return null;
-      return { r: sumR / count, g: sumG / count, b: sumB / count };
+      lastRoiStatuses = statuses;
+      if (totalValid < 20) return { rgb: null, activeLabel: '无有效皮肤' };
+
+      return {
+        rgb: { r: sumR / totalValid, g: sumG / totalValid, b: sumB / totalValid },
+        activeLabel: activeNames.join('+')
+      };
     }
 
-    // 线性插值重采样到固定 30Hz，消除 55FPS / 30FPS 波动误差
     function resampleUniform(buffer, fs) {
       const t0 = buffer[0].t;
       const tEnd = buffer[buffer.length - 1].t;
@@ -459,7 +589,6 @@
       return { r, g, b, n };
     }
 
-    // POS + 去趋势 + 带通平滑 + DFT 功率谱
     function computePOSAndBPM(buffer) {
       if (buffer.length < 60) return null;
       const durationMs = buffer[buffer.length - 1].t - buffer[0].t;
@@ -497,9 +626,10 @@
         pos[i] = (s1[i] - meanS1) + alpha * (s2[i] - meanS2);
       }
 
-      // 高通去趋势（约 0.55s 窗口）+ 低通平滑（约 0.1s 窗口）
-      const hpWin = Math.floor(TARGET_FS * 0.55);
-      const lpWin = Math.max(2, Math.floor(TARGET_FS * 0.10));
+      // 收紧高通去趋势窗口（0.42s），更彻底压制呼吸/身体微动产生的 50~65 BPM 低频假峰
+      // 取消强低通平滑（改为半宽 1 帧，仅滤除极高频噪点），保留 120~190 BPM 脉搏能量
+      const hpWin = Math.floor(TARGET_FS * 0.42);
+      const lpWin = 1;
 
       const detrended = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -520,16 +650,14 @@
       }
       meanSm /= n;
 
-      // 汉宁窗
       const windowed = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
         windowed[i] = (smoothed[i] - meanSm) * w;
       }
 
-      // 精细 DFT 频谱估计 (51–160 BPM)
       let bestFreq = MIN_HZ, maxPower = -1, totalPower = 0, freqCount = 0;
-      const stepHz = 0.015; // 分辨率约 0.9 BPM
+      const stepHz = 0.015;
 
       for (let f = MIN_HZ; f <= MAX_HZ; f += stepHz) {
         let re = 0, im = 0;
@@ -610,13 +738,21 @@
 
         const rois = getROIs(face);
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
-        ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-        for (const roi of rois) {
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        rois.forEach((roi, idx) => {
+          const valid = lastRoiStatuses[idx]?.valid ?? true;
+          if (valid) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+          } else {
+            // 被头发或阴影遮挡，灰色虚线表示已自动忽略
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.08)';
+          }
           ctx.fillRect(roi.x, roi.y, roi.w, roi.h);
           ctx.strokeRect(roi.x, roi.y, roi.w, roi.h);
-        }
+        });
         ctx.restore();
       }
     }
@@ -649,14 +785,13 @@
           } catch (_) {}
         }
 
-        drawOverlay(currentFaces);
-
         if (currentFaces.length > 0) {
           const rois = getROIs(currentFaces[0]);
-          const rgb = sampleROIsRGB(rois);
-          if (rgb) {
-            rgbBuffer.push({ t: now, r: rgb.r, g: rgb.g, b: rgb.b });
-            // 严格按 10 秒时间窗口裁剪
+          const sampled = sampleROIsRGB(rois);
+          drawOverlay(currentFaces);
+
+          if (sampled && sampled.rgb) {
+            rgbBuffer.push({ t: now, r: sampled.rgb.r, g: sampled.rgb.g, b: sampled.rgb.b });
             while (rgbBuffer.length > 0 && now - rgbBuffer[0].t > WINDOW_MS) {
               rgbBuffer.shift();
             }
@@ -664,7 +799,7 @@
             const span = rgbBuffer.length > 1 ? now - rgbBuffer[0].t : 0;
             const pct = Math.min(100, Math.round((span / WINDOW_MS) * 100));
             progressFill.style.width = `${pct}%`;
-            bufferText.textContent = `采样缓冲: ${pct}%`;
+            bufferText.textContent = `有效区: ${sampled.activeLabel} | ${pct}%`;
 
             if (now - lastBpmCalcTime > 400 && span >= MIN_WINDOW_MS) {
               lastBpmCalcTime = now;
@@ -674,9 +809,9 @@
 
                 if (result.snr >= 2.2) {
                   bpmHistory.push(result.bpm);
-                  if (bpmHistory.length > 9) bpmHistory.shift();
+                  if (bpmHistory.length > 7) bpmHistory.shift();
                   const medBpm = median(bpmHistory);
-                  smoothedBpm = smoothedBpm === null ? medBpm : smoothedBpm * 0.65 + medBpm * 0.35;
+                  smoothedBpm = smoothedBpm === null ? medBpm : smoothedBpm * 0.6 + medBpm * 0.4;
                   bpmValue.textContent = Math.round(smoothedBpm);
                 }
 
@@ -694,8 +829,11 @@
                 setTimeout(() => { heartIcon.style.transform = 'scale(1)'; }, 120);
               }
             }
+          } else {
+            bufferText.textContent = `有效区: ${sampled?.activeLabel || '无'} | --`;
           }
         } else {
+          drawOverlay([]);
           snrBadge.textContent = '未检测到人脸';
         }
 
