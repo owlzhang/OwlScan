@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AI 人脸追踪 & rPPG 实时心率</title>
+  <title>AI 人脸追踪 & rPPG 实时心率 (v2)</title>
   <style>
     :root {
       --bg: #05070a;
@@ -21,327 +21,126 @@
       --border: rgba(255, 255, 255, 0.12);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
     html, body {
-      width: 100%;
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
+      width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      overflow: hidden;
-      user-select: none;
+      overflow: hidden; user-select: none;
     }
 
     .app {
-      position: relative;
-      width: 100%;
-      height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      background: #000;
+      position: relative; width: 100%; height: 100dvh;
+      display: flex; flex-direction: column; background: #000;
     }
 
-    /* 摄像头画面与叠加层 */
     .viewport {
-      position: relative;
-      flex: 1;
-      width: 100%;
-      overflow: hidden;
+      position: relative; flex: 1; width: 100%; overflow: hidden;
       background: radial-gradient(circle at center, #0e161d 0%, #05070a 75%);
     }
 
     video, #overlay {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1); /* 前置镜像 */
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; transform: scaleX(-1);
     }
 
-    #overlay {
-      pointer-events: none;
-      z-index: 2;
-    }
+    #overlay { pointer-events: none; z-index: 2; }
 
-    /* 顶部状态栏 */
     .topbar {
       position: absolute;
       top: max(12px, env(safe-area-inset-top));
-      left: 14px;
-      right: 14px;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      pointer-events: none;
+      left: 14px; right: 14px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; pointer-events: none;
     }
 
     .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text);
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 12px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      font-size: 12px; font-weight: 500; color: var(--text);
     }
 
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #64748b;
-      transition: background 0.25s, box-shadow 0.25s;
-    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+    .dot.active { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .dot.error { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+    .engine-tag { color: var(--accent); font-weight: 600; }
 
-    .dot.active {
-      background: var(--accent);
-      box-shadow: 0 0 10px var(--accent);
-    }
-
-    .dot.error {
-      background: var(--danger);
-      box-shadow: 0 0 10px var(--danger);
-    }
-
-    .engine-tag {
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    /* 空状态引导 */
     .placeholder {
-      position: absolute;
-      inset: 0;
-      z-index: 3;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      text-align: center;
-      transition: opacity 0.3s ease;
+      position: absolute; inset: 0; z-index: 3;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; transition: opacity 0.3s ease;
     }
-
-    .placeholder.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
+    .placeholder.hidden { opacity: 0; pointer-events: none; }
 
     .icon-frame {
-      width: 96px;
-      height: 96px;
-      border-radius: 26px;
-      border: 1px solid var(--border);
-      background: rgba(0, 229, 160, 0.06);
-      display: grid;
-      place-items: center;
-      margin-bottom: 20px;
-      position: relative;
+      width: 96px; height: 96px; border-radius: 26px;
+      border: 1px solid var(--border); background: rgba(0, 229, 160, 0.06);
+      display: grid; place-items: center; margin-bottom: 20px; position: relative;
     }
-
     .icon-frame::before, .icon-frame::after {
-      content: "";
-      position: absolute;
-      width: 18px;
-      height: 18px;
-      border: 2.5px solid var(--accent);
+      content: ""; position: absolute; width: 18px; height: 18px; border: 2.5px solid var(--accent);
     }
     .icon-frame::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
     .icon-frame::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
 
-    .placeholder h1 {
-      font-size: 20px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      letter-spacing: 0.3px;
-    }
+    .placeholder h1 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+    .placeholder p { font-size: 13px; color: var(--muted); line-height: 1.55; max-width: 280px; }
 
-    .placeholder p {
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.55;
-      max-width: 280px;
-    }
-
-    /* 错误提示 */
     .error-banner {
-      position: absolute;
-      top: calc(max(12px, env(safe-area-inset-top)) + 48px);
-      left: 14px;
-      right: 14px;
-      z-index: 12;
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: rgba(120, 18, 34, 0.88);
-      border: 1px solid rgba(255, 77, 109, 0.45);
-      backdrop-filter: blur(10px);
-      font-size: 13px;
-      line-height: 1.45;
-      display: none;
+      position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+      left: 14px; right: 14px; z-index: 12; padding: 12px 14px; border-radius: 14px;
+      background: rgba(120, 18, 34, 0.88); border: 1px solid rgba(255, 77, 109, 0.45);
+      font-size: 13px; line-height: 1.45; display: none;
     }
+    .error-banner.show { display: block; }
 
-    .error-banner.show {
-      display: block;
-    }
-
-    /* 底部控制与 rPPG 仪表盘 */
     .bottom-panel {
-      position: relative;
-      z-index: 10;
+      position: relative; z-index: 10;
       padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
       background: linear-gradient(180deg, rgba(5, 7, 10, 0.86) 0%, #05070a 40%);
       border-top: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+      display: flex; flex-direction: column; gap: 12px;
     }
 
     .rppg-card {
-      background: rgba(16, 22, 30, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+      background: rgba(16, 22, 30, 0.85); border: 1px solid var(--border);
+      border-radius: 18px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 10px;
     }
 
-    .rppg-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
+    .rppg-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .bpm-box { display: flex; align-items: baseline; gap: 6px; }
+    .heart-icon { font-size: 20px; color: var(--heart); display: inline-block; transition: transform 0.1s ease; }
+    .bpm-value { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+    .bpm-unit { font-size: 13px; color: var(--muted); font-weight: 600; }
 
-    .bpm-box {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-    }
-
-    .heart-icon {
-      font-size: 20px;
-      color: var(--heart);
-      display: inline-block;
-      transform-origin: center;
-      transition: transform 0.1s ease;
-    }
-
-    .bpm-value {
-      font-size: 32px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.5px;
-      line-height: 1;
-    }
-
-    .bpm-unit {
-      font-size: 13px;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .metrics-right {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 3px;
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .snr-badge {
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.07);
-      color: var(--text);
-      font-weight: 500;
-    }
+    .metrics-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11px; color: var(--muted); }
+    .snr-badge { padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--text); font-weight: 500; }
 
     .wave-wrap {
-      position: relative;
-      width: 100%;
-      height: 54px;
-      border-radius: 10px;
-      background: rgba(0, 0, 0, 0.45);
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      position: relative; width: 100%; height: 54px; border-radius: 10px;
+      background: rgba(0, 0, 0, 0.45); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.06);
     }
+    #waveCanvas { width: 100%; height: 100%; display: block; }
 
-    #waveCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .progress-bar {
-      position: relative;
-      width: 100%;
-      height: 4px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      overflow: hidden;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), var(--heart));
-      transition: width 0.2s linear;
-    }
+    .progress-bar { position: relative; width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--heart)); transition: width 0.2s linear; }
 
     .btn-toggle {
-      width: 100%;
-      height: 52px;
-      border: none;
-      border-radius: 16px;
-      font-size: 16px;
-      font-weight: 600;
-      color: #04130d;
-      background: var(--accent);
-      box-shadow: 0 8px 24px var(--accent-glow);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: transform 0.12s ease, background 0.2s ease, color 0.2s ease;
+      width: 100%; height: 52px; border: none; border-radius: 16px;
+      font-size: 16px; font-weight: 600; color: #04130d;
+      background: var(--accent); box-shadow: 0 8px 24px var(--accent-glow);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: transform 0.12s ease, background 0.2s ease;
     }
+    .btn-toggle:active { transform: scale(0.98); }
+    .btn-toggle.running { background: var(--danger); color: #fff; box-shadow: 0 8px 24px rgba(255, 77, 109, 0.32); }
+    .btn-toggle:disabled { opacity: 0.6; cursor: wait; }
 
-    .btn-toggle:active {
-      transform: scale(0.98);
-    }
-
-    .btn-toggle.running {
-      background: var(--danger);
-      color: #fff;
-      box-shadow: 0 8px 24px rgba(255, 77, 109, 0.32);
-    }
-
-    .btn-toggle:disabled {
-      opacity: 0.6;
-      cursor: wait;
-    }
-
-    .disclaimer {
-      text-align: center;
-      font-size: 10px;
-      color: rgba(142, 160, 178, 0.72);
-    }
+    .disclaimer { text-align: center; font-size: 10px; color: rgba(142, 160, 178, 0.72); }
   </style>
 </head>
 <body>
@@ -364,13 +163,13 @@
 
       <div id="placeholder" class="placeholder">
         <div class="icon-frame">
-          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color:#d6e4f0">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color:#d6e4f0">
             <circle cx="12" cy="8" r="4"></circle>
             <path d="M5 20a7 7 0 0 1 14 0"></path>
           </svg>
         </div>
         <h1>人脸追踪 &amp; rPPG 实时心率</h1>
-        <p>调用前置摄像头追踪人脸，提取额头与双颊 RGB 时域信号，通过 POS 算法与频谱分析实时估算心率。</p>
+        <p>已修正额头与颧骨 ROI 定位，避开眼镜反光与嘴角区域，并采用 10 秒 30Hz 均匀重采样。</p>
       </div>
     </div>
 
@@ -396,11 +195,10 @@
       </div>
 
       <button id="toggleBtn" class="btn-toggle">启动摄像头</button>
-      <div class="disclaimer">仅用于 rPPG 算法演示，非医疗诊断依据 · 请保持光线均匀并尽量静止</div>
+      <div class="disclaimer">仅用于 rPPG 算法演示，非医疗诊断依据 · 请保持光线均匀、额头无遮挡</div>
     </div>
   </div>
 
-  <!-- 隐藏的离屏 Canvas，用于快速采样 ROI 区域 RGB 均值 -->
   <canvas id="sampleCanvas" style="display:none;"></canvas>
 
   <script type="module">
@@ -425,26 +223,27 @@
     const bufferText = document.getElementById('bufferText');
     const progressFill = document.getElementById('progressFill');
 
-    // 应用状态
     let stream = null;
     let isRunning = false;
     let rafId = null;
-    let engineType = null; // 'native' | 'mediapipe'
+    let engineType = null;
     let nativeDetector = null;
     let mpDetector = null;
 
-    // 帧率计算
     let frameCount = 0;
     let lastFpsTime = performance.now();
     let lastDetectTime = 0;
     let currentFaces = [];
 
-    // rPPG 滑动时间窗口参数（约 10 秒）
-    const MAX_SAMPLES = 300;
-    const MIN_SAMPLES_FOR_BPM = 120; // 约 4 秒后开始给出初步心率
-    const MIN_HZ = 0.75; // 45 BPM
-    const MAX_HZ = 3.0;  // 180 BPM
-    let rgbBuffer = [];  // [{t, r, g, b}]
+    // 关键改进：按真实时间窗口保存数据（10 秒窗口，最低 5 秒开始估算）
+    const WINDOW_MS = 10000;
+    const MIN_WINDOW_MS = 5000;
+    const TARGET_FS = 30;      // 重采样目标帧率 30Hz
+    const MIN_HZ = 0.85;       // 51 BPM（过滤呼吸/低频晃动）
+    const MAX_HZ = 2.67;       // 160 BPM
+
+    let rgbBuffer = [];        // [{t, r, g, b}]
+    let bpmHistory = [];       // 最近几次 BPM 用于中值滤波
     let filteredWave = [];
     let lastBpmCalcTime = 0;
     let smoothedBpm = null;
@@ -471,7 +270,6 @@
     window.addEventListener('resize', resizeWaveCanvas);
     resizeWaveCanvas();
 
-    // 1. 初始化人脸检测引擎：优先原生 FaceDetector，降级 MediaPipe Tasks Vision
     async function initEngine() {
       if ('FaceDetector' in window) {
         try {
@@ -481,7 +279,6 @@
           return true;
         } catch (_) {}
       }
-
       try {
         engineTag.textContent = '加载 MediaPipe…';
         const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
@@ -502,24 +299,20 @@
         return true;
       } catch (err) {
         engineTag.textContent = '引擎失败';
-        showError('人脸检测模型加载失败，请检查网络连接：' + (err.message || err));
+        showError('模型加载失败：' + (err.message || err));
         return false;
       }
     }
 
-    // 启动/停止摄像头
     async function startCamera() {
       clearError();
       toggleBtn.disabled = true;
       toggleBtn.textContent = '正在启动…';
 
-      if (!engineType) {
-        const ok = await initEngine();
-        if (!ok) {
-          toggleBtn.disabled = false;
-          toggleBtn.textContent = '启动摄像头';
-          return;
-        }
+      if (!engineType && !(await initEngine())) {
+        toggleBtn.disabled = false;
+        toggleBtn.textContent = '启动摄像头';
+        return;
       }
 
       try {
@@ -537,6 +330,7 @@
 
         isRunning = true;
         rgbBuffer = [];
+        bpmHistory = [];
         filteredWave = [];
         smoothedBpm = null;
         currentFaces = [];
@@ -558,7 +352,7 @@
       } catch (err) {
         toggleBtn.disabled = false;
         toggleBtn.textContent = '启动摄像头';
-        showError('无法启动前置摄像头：请确认使用 HTTPS 网址访问并已允许摄像头权限。(' + (err.name || err.message) + ')');
+        showError('无法启动前置摄像头：请确认使用 HTTPS 并允许摄像头权限。');
       }
     }
 
@@ -587,31 +381,26 @@
       toggleBtn.textContent = '启动摄像头';
     }
 
-    toggleBtn.addEventListener('click', () => {
-      if (isRunning) stopCamera();
-      else startCamera();
-    });
+    toggleBtn.addEventListener('click', () => (isRunning ? stopCamera() : startCamera()));
 
-    // 2. 在人脸框内计算额头与双颊 3 个 ROI 区域
+    // 关键修正：额头框移到眼镜和眉毛上方；双颊框移到颧骨下方（避开眼镜、鼻翼、胡须）
     function getROIs(face) {
       const { x, y, width: w, height: h } = face;
       return [
-        // 额头
-        { name: 'FH', x: x + w * 0.28, y: y + h * 0.12, w: w * 0.44, h: h * 0.16 },
-        // 左颊
-        { name: 'LC', x: x + w * 0.14, y: y + h * 0.48, w: w * 0.22, h: h * 0.18 },
-        // 右颊
-        { name: 'RC', x: x + w * 0.64, y: y + h * 0.48, w: w * 0.22, h: h * 0.18 }
+        // 额头（在 MediaPipe 检测框上方延伸）
+        { name: 'FH', x: x + w * 0.25, y: Math.max(0, y - h * 0.16), w: w * 0.50, h: h * 0.18 },
+        // 左颧骨下方皮肤
+        { name: 'LC', x: x + w * 0.10, y: y + h * 0.36, w: w * 0.19, h: h * 0.15 },
+        // 右颧骨下方皮肤
+        { name: 'RC', x: x + w * 0.71, y: y + h * 0.36, w: w * 0.19, h: h * 0.15 }
       ];
     }
 
-    // 提取 ROI 的 RGB 空间均值
+    // 带肤色像素过滤的 RGB 均值采样（排除眼镜框、强反光、头发）
     function sampleROIsRGB(rois) {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
+      const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return null;
 
-      // 缩小到 320 宽的离屏画布，大幅提升手机端采样速度
       const scale = Math.min(1, 320 / vw);
       const sw = Math.floor(vw * scale);
       const sh = Math.floor(vh * scale);
@@ -631,112 +420,120 @@
         if (rw <= 0 || rh <= 0) continue;
 
         const img = sampleCtx.getImageData(rx, ry, rw, rh).data;
-        // 隔点采样降低 CPU 开销
         for (let i = 0; i < img.length; i += 8) {
-          sumR += img[i];
-          sumG += img[i + 1];
-          sumB += img[i + 2];
-          count++;
+          const r = img[i], g = img[i + 1], b = img[i + 2];
+          // 简单肤色与亮度过滤：排除过暗（镜框/头发）与过曝（镜片反光）
+          if (r > 60 && g > 40 && b > 20 && r < 245 && g < 240 && b < 235 && r > g && r > b) {
+            sumR += r; sumG += g; sumB += b; count++;
+          }
         }
       }
 
-      if (count === 0) return null;
+      if (count < 20) return null;
       return { r: sumR / count, g: sumG / count, b: sumB / count };
     }
 
-    // 3. POS (Plane-Orthogonal-to-Skin) 算法 + 去趋势 + 移动平均带通滤波
-    function computePOSAndBPM(buffer) {
-      const n = buffer.length;
-      if (n < MIN_SAMPLES_FOR_BPM) return null;
-
+    // 线性插值重采样到固定 30Hz，消除 55FPS / 30FPS 波动误差
+    function resampleUniform(buffer, fs) {
       const t0 = buffer[0].t;
-      const tEnd = buffer[n - 1].t;
+      const tEnd = buffer[buffer.length - 1].t;
       const durationSec = (tEnd - t0) / 1000;
-      if (durationSec < 3.0) return null;
-      const fs = (n - 1) / durationSec; // 实际采样率 Hz
+      const n = Math.floor(durationSec * fs);
+      if (n < 60) return null;
 
-      // 均值归一化
-      let mR = 0, mG = 0, mB = 0;
+      const r = new Float32Array(n);
+      const g = new Float32Array(n);
+      const b = new Float32Array(n);
+
+      let j = 0;
       for (let i = 0; i < n; i++) {
-        mR += buffer[i].r;
-        mG += buffer[i].g;
-        mB += buffer[i].b;
+        const targetT = t0 + (i * 1000) / fs;
+        while (j < buffer.length - 2 && buffer[j + 1].t < targetT) j++;
+        const a = buffer[j];
+        const c = buffer[j + 1];
+        const ratio = c.t === a.t ? 0 : (targetT - a.t) / (c.t - a.t);
+        r[i] = a.r + (c.r - a.r) * ratio;
+        g[i] = a.g + (c.g - a.g) * ratio;
+        b[i] = a.b + (c.b - a.b) * ratio;
       }
+      return { r, g, b, n };
+    }
+
+    // POS + 去趋势 + 带通平滑 + DFT 功率谱
+    function computePOSAndBPM(buffer) {
+      if (buffer.length < 60) return null;
+      const durationMs = buffer[buffer.length - 1].t - buffer[0].t;
+      if (durationMs < MIN_WINDOW_MS) return null;
+
+      const uni = resampleUniform(buffer, TARGET_FS);
+      if (!uni) return null;
+      const { r, g, b, n } = uni;
+
+      let mR = 0, mG = 0, mB = 0;
+      for (let i = 0; i < n; i++) { mR += r[i]; mG += g[i]; mB += b[i]; }
       mR /= n; mG /= n; mB /= n;
       if (mR < 1 || mG < 1 || mB < 1) return null;
 
       const s1 = new Float32Array(n);
       const s2 = new Float32Array(n);
       let meanS1 = 0, meanS2 = 0;
-
       for (let i = 0; i < n; i++) {
-        const rn = buffer[i].r / mR;
-        const gn = buffer[i].g / mG;
-        const bn = buffer[i].b / mB;
+        const rn = r[i] / mR, gn = g[i] / mG, bn = b[i] / mB;
         s1[i] = gn - bn;
         s2[i] = -2 * rn + gn + bn;
-        meanS1 += s1[i];
-        meanS2 += s2[i];
+        meanS1 += s1[i]; meanS2 += s2[i];
       }
       meanS1 /= n; meanS2 /= n;
 
-      // 标准差自适应融合
       let var1 = 0, var2 = 0;
       for (let i = 0; i < n; i++) {
         var1 += (s1[i] - meanS1) ** 2;
         var2 += (s2[i] - meanS2) ** 2;
       }
-      const std1 = Math.sqrt(var1 / n);
-      const std2 = Math.sqrt(var2 / n) || 1e-6;
-      const alpha = std1 / std2;
+      const alpha = Math.sqrt(var1 / n) / (Math.sqrt(var2 / n) || 1e-6);
 
       const pos = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         pos[i] = (s1[i] - meanS1) + alpha * (s2[i] - meanS2);
       }
 
-      // 移动平均去趋势（高通）+ 平滑（低通）
-      const hpWin = Math.max(3, Math.floor(fs * 0.7));
-      const lpWin = Math.max(2, Math.floor(fs * 0.12));
+      // 高通去趋势（约 0.55s 窗口）+ 低通平滑（约 0.1s 窗口）
+      const hpWin = Math.floor(TARGET_FS * 0.55);
+      const lpWin = Math.max(2, Math.floor(TARGET_FS * 0.10));
 
       const detrended = new Float32Array(n);
       for (let i = 0; i < n; i++) {
-        const a = Math.max(0, i - hpWin);
-        const b = Math.min(n - 1, i + hpWin);
+        const a = Math.max(0, i - hpWin), c = Math.min(n - 1, i + hpWin);
         let sum = 0;
-        for (let j = a; j <= b; j++) sum += pos[j];
-        detrended[i] = pos[i] - sum / (b - a + 1);
+        for (let k = a; k <= c; k++) sum += pos[k];
+        detrended[i] = pos[i] - sum / (c - a + 1);
       }
 
       const smoothed = new Float32Array(n);
       let meanSm = 0;
       for (let i = 0; i < n; i++) {
-        const a = Math.max(0, i - lpWin);
-        const b = Math.min(n - 1, i + lpWin);
+        const a = Math.max(0, i - lpWin), c = Math.min(n - 1, i + lpWin);
         let sum = 0;
-        for (let j = a; j <= b; j++) sum += detrended[j];
-        smoothed[i] = sum / (b - a + 1);
+        for (let k = a; k <= c; k++) sum += detrended[k];
+        smoothed[i] = sum / (c - a + 1);
         meanSm += smoothed[i];
       }
       meanSm /= n;
 
-      // 加汉宁窗抑制频谱泄漏
+      // 汉宁窗
       const windowed = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
         windowed[i] = (smoothed[i] - meanSm) * w;
       }
 
-      // 4. 在 [MIN_HZ, MAX_HZ] 内做精细 DFT 功率谱估计
-      let bestFreq = MIN_HZ;
-      let maxPower = -1;
-      let totalPower = 0;
-      let freqCount = 0;
-      const stepHz = 0.02; // 分辨率约 1.2 BPM
+      // 精细 DFT 频谱估计 (51–160 BPM)
+      let bestFreq = MIN_HZ, maxPower = -1, totalPower = 0, freqCount = 0;
+      const stepHz = 0.015; // 分辨率约 0.9 BPM
 
       for (let f = MIN_HZ; f <= MAX_HZ; f += stepHz) {
         let re = 0, im = 0;
-        const w = (2 * Math.PI * f) / fs;
+        const w = (2 * Math.PI * f) / TARGET_FS;
         for (let i = 0; i < n; i++) {
           const angle = w * i;
           re += windowed[i] * Math.cos(angle);
@@ -745,40 +542,30 @@
         const power = re * re + im * im;
         totalPower += power;
         freqCount++;
-        if (power > maxPower) {
-          maxPower = power;
-          bestFreq = f;
-        }
+        if (power > maxPower) { maxPower = power; bestFreq = f; }
       }
 
       const avgPower = totalPower / Math.max(1, freqCount);
       const snr = avgPower > 0 ? maxPower / avgPower : 0;
-      const bpm = bestFreq * 60;
-
-      return {
-        bpm,
-        snr,
-        wave: smoothed
-      };
+      return { bpm: bestFreq * 60, snr, wave: smoothed };
     }
 
-    // 绘制实时 PPG 脉搏波形
+    function median(arr) {
+      const sorted = [...arr].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
     function drawWave(wave) {
-      const w = waveCanvas.width;
-      const h = waveCanvas.height;
+      const w = waveCanvas.width, h = waveCanvas.height;
       waveCtx.clearRect(0, 0, w, h);
 
-      // 中线
       waveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
       waveCtx.lineWidth = 1;
-      waveCtx.beginPath();
-      waveCtx.moveTo(0, h / 2);
-      waveCtx.lineTo(w, h / 2);
-      waveCtx.stroke();
+      waveCtx.beginPath(); waveCtx.moveTo(0, h / 2); waveCtx.lineTo(w, h / 2); waveCtx.stroke();
 
-      if (!wave || wave.length < 10) return;
-
-      const showLen = Math.min(wave.length, 160);
+      if (!wave || wave.length < 15) return;
+      const showLen = Math.min(wave.length, 150);
       const start = wave.length - showLen;
       let minV = Infinity, maxV = -Infinity;
       for (let i = start; i < wave.length; i++) {
@@ -790,62 +577,42 @@
 
       waveCtx.strokeStyle = '#ff4769';
       waveCtx.lineWidth = Math.max(2, window.devicePixelRatio || 1.5);
-      waveCtx.lineJoin = 'round';
-      waveCtx.lineCap = 'round';
+      waveCtx.lineJoin = 'round'; waveCtx.lineCap = 'round';
       waveCtx.beginPath();
-
       for (let i = 0; i < showLen; i++) {
         const x = (i / (showLen - 1)) * w;
-        const norm = (wave[start + i] - minV) / range;
-        const y = h - pad - norm * (h - pad * 2);
-        if (i === 0) waveCtx.moveTo(x, y);
-        else waveCtx.lineTo(x, y);
+        const y = h - pad - ((wave[start + i] - minV) / range) * (h - pad * 2);
+        if (i === 0) waveCtx.moveTo(x, y); else waveCtx.lineTo(x, y);
       }
       waveCtx.stroke();
     }
 
-    // 绘制人脸矩形框与 ROI 区域
     function drawOverlay(faces) {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
+      const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return;
-      if (overlay.width !== vw || overlay.height !== vh) {
-        overlay.width = vw;
-        overlay.height = vh;
-      }
+      if (overlay.width !== vw || overlay.height !== vh) { overlay.width = vw; overlay.height = vh; }
       ctx.clearRect(0, 0, vw, vh);
 
       for (const face of faces) {
         const { x, y, width: w, height: h } = face;
-
-        // 外围细线框
         ctx.strokeStyle = 'rgba(0, 229, 160, 0.55)';
         ctx.lineWidth = 2;
         ctx.strokeRect(x, y, w, h);
 
-        // 四角高亮折角
         const len = Math.max(18, Math.min(w, h) * 0.18);
-        ctx.strokeStyle = '#00e5a0';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#00e5a0'; ctx.lineWidth = 5; ctx.lineCap = 'round';
         ctx.beginPath();
-        // 左上
         ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
-        // 右上
         ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
-        // 左下
         ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
-        // 右下
         ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
         ctx.stroke();
 
-        // ROI 额头与双颊虚线框
         const rois = getROIs(face);
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
+        ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
         for (const roi of rois) {
           ctx.fillRect(roi.x, roi.y, roi.w, roi.h);
           ctx.strokeRect(roi.x, roi.y, roi.w, roi.h);
@@ -854,38 +621,29 @@
       }
     }
 
-    // 主循环
     async function loop(now) {
       if (!isRunning) return;
-
-      // 计算 FPS
       frameCount++;
       if (now - lastFpsTime >= 1000) {
         fpsBadge.textContent = `${frameCount} FPS`;
-        frameCount = 0;
-        lastFpsTime = now;
+        frameCount = 0; lastFpsTime = now;
       }
 
       if (video.readyState >= 2) {
-        // 节流人脸检测（约 20Hz，节省手机电量与发热）
         if (now - lastDetectTime > 50) {
           lastDetectTime = now;
           try {
             if (engineType === 'native' && nativeDetector) {
               const res = await nativeDetector.detect(video);
               currentFaces = res.map(f => ({
-                x: f.boundingBox.x,
-                y: f.boundingBox.y,
-                width: f.boundingBox.width,
-                height: f.boundingBox.height
+                x: f.boundingBox.x, y: f.boundingBox.y,
+                width: f.boundingBox.width, height: f.boundingBox.height
               }));
             } else if (engineType === 'mediapipe' && mpDetector) {
               const res = mpDetector.detectForVideo(video, now);
               currentFaces = (res.detections || []).map(d => ({
-                x: d.boundingBox.originX,
-                y: d.boundingBox.originY,
-                width: d.boundingBox.width,
-                height: d.boundingBox.height
+                x: d.boundingBox.originX, y: d.boundingBox.originY,
+                width: d.boundingBox.width, height: d.boundingBox.height
               }));
             }
           } catch (_) {}
@@ -893,29 +651,34 @@
 
         drawOverlay(currentFaces);
 
-        // rPPG 采集与计算
         if (currentFaces.length > 0) {
           const rois = getROIs(currentFaces[0]);
           const rgb = sampleROIsRGB(rois);
           if (rgb) {
             rgbBuffer.push({ t: now, r: rgb.r, g: rgb.g, b: rgb.b });
-            if (rgbBuffer.length > MAX_SAMPLES) rgbBuffer.shift();
+            // 严格按 10 秒时间窗口裁剪
+            while (rgbBuffer.length > 0 && now - rgbBuffer[0].t > WINDOW_MS) {
+              rgbBuffer.shift();
+            }
 
-            const pct = Math.min(100, Math.round((rgbBuffer.length / MAX_SAMPLES) * 100));
+            const span = rgbBuffer.length > 1 ? now - rgbBuffer[0].t : 0;
+            const pct = Math.min(100, Math.round((span / WINDOW_MS) * 100));
             progressFill.style.width = `${pct}%`;
             bufferText.textContent = `采样缓冲: ${pct}%`;
 
-            // 每 350ms 更新一次频谱与心率
-            if (now - lastBpmCalcTime > 350 && rgbBuffer.length >= MIN_SAMPLES_FOR_BPM) {
+            if (now - lastBpmCalcTime > 400 && span >= MIN_WINDOW_MS) {
               lastBpmCalcTime = now;
               const result = computePOSAndBPM(rgbBuffer);
               if (result) {
                 filteredWave = result.wave;
-                // 指数平滑滤波避免数值跳动过快
-                if (smoothedBpm === null) smoothedBpm = result.bpm;
-                else smoothedBpm = smoothedBpm * 0.72 + result.bpm * 0.28;
 
-                bpmValue.textContent = Math.round(smoothedBpm);
+                if (result.snr >= 2.2) {
+                  bpmHistory.push(result.bpm);
+                  if (bpmHistory.length > 9) bpmHistory.shift();
+                  const medBpm = median(bpmHistory);
+                  smoothedBpm = smoothedBpm === null ? medBpm : smoothedBpm * 0.65 + medBpm * 0.35;
+                  bpmValue.textContent = Math.round(smoothedBpm);
+                }
 
                 if (result.snr >= 4.0) snrBadge.textContent = `信号优 (${result.snr.toFixed(1)})`;
                 else if (result.snr >= 2.2) snrBadge.textContent = `信号中 (${result.snr.toFixed(1)})`;
@@ -923,7 +686,6 @@
               }
             }
 
-            // 跟随估算 BPM 做心跳动效
             if (smoothedBpm) {
               const interval = 60000 / smoothedBpm;
               if (now - lastBeatPulse > interval) {
@@ -934,7 +696,6 @@
             }
           }
         } else {
-          // 丢失人脸时提示
           snrBadge.textContent = '未检测到人脸';
         }
 
@@ -944,7 +705,6 @@
       rafId = requestAnimationFrame(loop);
     }
 
-    // 预加载检测引擎
     initEngine();
   </script>
 </body>
