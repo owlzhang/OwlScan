@@ -1,550 +1,951 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <!-- 适配全面屏与安全区域，禁止双击缩放以获得类似原生 App 的体验 -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Face Tracker AI - S26 Ultra Edition</title>
-    
-    <!-- PWA / 添加到主屏幕元标签 -->
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#000000">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>AI 人脸追踪 & rPPG 实时心率</title>
+  <style>
+    :root {
+      --bg: #05070a;
+      --surface: rgba(15, 22, 30, 0.78);
+      --accent: #00e5a0;
+      --accent-glow: rgba(0, 229, 160, 0.35);
+      --heart: #ff4769;
+      --danger: #ff4d6d;
+      --text: #f3f7fa;
+      --muted: #8ea0b2;
+      --border: rgba(255, 255, 255, 0.12);
+    }
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 Google Fonts Inter -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
-    <style>
-        /* 基础样式与 OLED 纯黑背景适配 */
-        * {
-            -webkit-tap-highlight-color: transparent;
-            user-select: none;
-        }
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            background-color: #000000;
-            color: #ffffff;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            overflow: hidden;
-            position: fixed; /* 防止 iOS/Android 橡皮筋滚动 */
-        }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-        /* 全面屏安全区域内边距 */
-        .safe-top {
-            padding-top: max(1.25rem, env(safe-area-inset-top));
-        }
-        .safe-bottom {
-            padding-bottom: max(2rem, env(safe-area-inset-bottom));
-        }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
 
-        /* 视频与画布水平镜像翻转（符合自拍习惯） */
-        .mirror {
-            transform: scaleX(-1);
-        }
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+    }
 
-        /* 科技感扫描线动画（占位界面使用） */
-        @keyframes scanline {
-            0% { transform: translateY(-100%); opacity: 0; }
-            20% { opacity: 0.6; }
-            80% { opacity: 0.6; }
-            100% { transform: translateY(100%); opacity: 0; }
-        }
-        .animate-scan {
-            animation: scanline 2.8s ease-in-out infinite;
-        }
+    /* 摄像头画面与叠加层 */
+    .viewport {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0e161d 0%, #05070a 75%);
+    }
 
-        /* 呼吸光晕 */
-        @keyframes pulse-glow {
-            0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.4); }
-            50% { box-shadow: 0 0 36px rgba(16, 185, 129, 0.75); }
-        }
-        .btn-glow-start {
-            animation: pulse-glow 2.5s infinite;
-        }
-    </style>
+    video, #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* 前置镜像 */
+    }
+
+    #overlay {
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* 顶部状态栏 */
+    .topbar {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: 14px;
+      right: 14px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+
+    .dot.active {
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .dot.error {
+      background: var(--danger);
+      box-shadow: 0 0 10px var(--danger);
+    }
+
+    .engine-tag {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* 空状态引导 */
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.3s ease;
+    }
+
+    .placeholder.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .icon-frame {
+      width: 96px;
+      height: 96px;
+      border-radius: 26px;
+      border: 1px solid var(--border);
+      background: rgba(0, 229, 160, 0.06);
+      display: grid;
+      place-items: center;
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .icon-frame::before, .icon-frame::after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid var(--accent);
+    }
+    .icon-frame::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
+    .icon-frame::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
+
+    .placeholder h1 {
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      letter-spacing: 0.3px;
+    }
+
+    .placeholder p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+      max-width: 280px;
+    }
+
+    /* 错误提示 */
+    .error-banner {
+      position: absolute;
+      top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+      left: 14px;
+      right: 14px;
+      z-index: 12;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(120, 18, 34, 0.88);
+      border: 1px solid rgba(255, 77, 109, 0.45);
+      backdrop-filter: blur(10px);
+      font-size: 13px;
+      line-height: 1.45;
+      display: none;
+    }
+
+    .error-banner.show {
+      display: block;
+    }
+
+    /* 底部控制与 rPPG 仪表盘 */
+    .bottom-panel {
+      position: relative;
+      z-index: 10;
+      padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+      background: linear-gradient(180deg, rgba(5, 7, 10, 0.86) 0%, #05070a 40%);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .rppg-card {
+      background: rgba(16, 22, 30, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .rppg-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .bpm-box {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .heart-icon {
+      font-size: 20px;
+      color: var(--heart);
+      display: inline-block;
+      transform-origin: center;
+      transition: transform 0.1s ease;
+    }
+
+    .bpm-value {
+      font-size: 32px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.5px;
+      line-height: 1;
+    }
+
+    .bpm-unit {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .metrics-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .snr-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .wave-wrap {
+      position: relative;
+      width: 100%;
+      height: 54px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    #waveCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .progress-bar {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--heart));
+      transition: width 0.2s linear;
+    }
+
+    .btn-toggle {
+      width: 100%;
+      height: 52px;
+      border: none;
+      border-radius: 16px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #04130d;
+      background: var(--accent);
+      box-shadow: 0 8px 24px var(--accent-glow);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s ease, background 0.2s ease, color 0.2s ease;
+    }
+
+    .btn-toggle:active {
+      transform: scale(0.98);
+    }
+
+    .btn-toggle.running {
+      background: var(--danger);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(255, 77, 109, 0.32);
+    }
+
+    .btn-toggle:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .disclaimer {
+      text-align: center;
+      font-size: 10px;
+      color: rgba(142, 160, 178, 0.72);
+    }
+  </style>
 </head>
-<body class="bg-black text-white flex flex-col justify-between relative">
+<body>
+  <div class="app">
+    <div class="viewport">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="overlay"></canvas>
 
-    <!-- 视频预览与绘制叠加层 -->
-    <div id="viewport" class="absolute inset-0 w-full h-full overflow-hidden bg-black">
-        <!-- 前置摄像头视频流 -->
-        <video id="video" class="w-full h-full object-cover mirror hidden" autoplay playsinline muted></video>
-        <!-- 人脸追踪矩形绘制层 -->
-        <canvas id="overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+      <div class="topbar">
+        <div class="pill">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">就绪</span>
+          <span style="opacity:.35">|</span>
+          <span id="engineTag" class="engine-tag">初始化中</span>
+        </div>
+        <div class="pill" id="fpsBadge">0 FPS</div>
+      </div>
+
+      <div id="errorBanner" class="error-banner"></div>
+
+      <div id="placeholder" class="placeholder">
+        <div class="icon-frame">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color:#d6e4f0">
+            <circle cx="12" cy="8" r="4"></circle>
+            <path d="M5 20a7 7 0 0 1 14 0"></path>
+          </svg>
+        </div>
+        <h1>人脸追踪 &amp; rPPG 实时心率</h1>
+        <p>调用前置摄像头追踪人脸，提取额头与双颊 RGB 时域信号，通过 POS 算法与频谱分析实时估算心率。</p>
+      </div>
     </div>
 
-    <!-- 未启动时的极简引导占位界面 -->
-    <div id="placeholder" class="absolute inset-0 flex flex-col items-center justify-center z-10 px-8 text-center transition-opacity duration-500">
-        <!-- 科技感取景框图标 -->
-        <div class="relative w-32 h-32 mb-8 flex items-center justify-center rounded-3xl border border-zinc-800 bg-zinc-950/80 overflow-hidden shadow-2xl">
-            <!-- 四角装饰 -->
-            <div class="absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-emerald-400 rounded-tl-md"></div>
-            <div class="absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-emerald-400 rounded-tr-md"></div>
-            <div class="absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-emerald-400 rounded-bl-md"></div>
-            <div class="absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-emerald-400 rounded-br-md"></div>
-            <!-- 扫描线 -->
-            <div class="absolute inset-0 bg-gradient-to-b from-transparent via-emerald-400/20 to-transparent animate-scan"></div>
-            <!-- 人脸轮廓 SVG -->
-            <svg class="w-12 h-12 text-zinc-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-            </svg>
+    <div class="bottom-panel">
+      <div class="rppg-card">
+        <div class="rppg-header">
+          <div class="bpm-box">
+            <span id="heartIcon" class="heart-icon">❤</span>
+            <span id="bpmValue" class="bpm-value">--</span>
+            <span class="bpm-unit">BPM</span>
+          </div>
+          <div class="metrics-right">
+            <span id="snrBadge" class="snr-badge">等待人脸</span>
+            <span id="bufferText">采样缓冲: 0%</span>
+          </div>
         </div>
+        <div class="wave-wrap">
+          <canvas id="waveCanvas"></canvas>
+        </div>
+        <div class="progress-bar">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
 
-        <h1 class="text-2xl font-semibold tracking-tight text-white mb-2">AI 人脸实时追踪</h1>
-        <p class="text-sm text-zinc-400 max-w-xs leading-relaxed">
-            专为三星 S26 Ultra 等旗舰屏幕优化。<br>
-            点击下方按钮启动前置摄像头并开始检测。
-        </p>
+      <button id="toggleBtn" class="btn-toggle">启动摄像头</button>
+      <div class="disclaimer">仅用于 rPPG 算法演示，非医疗诊断依据 · 请保持光线均匀并尽量静止</div>
     </div>
+  </div>
 
-    <!-- 顶部悬浮状态栏 (HUD) -->
-    <header class="relative z-20 safe-top px-5 flex items-center justify-between pointer-events-none">
-        <!-- 引擎与状态徽章 -->
-        <div class="flex items-center gap-2 bg-black/50 backdrop-blur-xl border border-white/10 px-3.5 py-2 rounded-full shadow-lg">
-            <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-zinc-500 transition-colors duration-300"></span>
-            <span id="statusText" class="text-xs font-medium tracking-wide text-zinc-200">就绪</span>
-            <span class="w-px h-3 bg-white/20 mx-0.5"></span>
-            <span id="engineBadge" class="text-[11px] font-medium text-emerald-400">准备中</span>
-        </div>
+  <!-- 隐藏的离屏 Canvas，用于快速采样 ROI 区域 RGB 均值 -->
+  <canvas id="sampleCanvas" style="display:none;"></canvas>
 
-        <!-- 实时数据：人脸数与 FPS -->
-        <div id="metricsPanel" class="flex items-center gap-3 bg-black/50 backdrop-blur-xl border border-white/10 px-3.5 py-2 rounded-full shadow-lg opacity-0 transition-opacity duration-300">
-            <div class="flex items-center gap-1.5">
-                <span class="text-[11px] text-zinc-400">人脸</span>
-                <span id="faceCount" class="text-xs font-bold text-white tabular-nums">0</span>
-            </div>
-            <span class="w-px h-3 bg-white/20"></span>
-            <div class="flex items-center gap-1.5">
-                <span id="fpsValue" class="text-xs font-bold text-emerald-400 tabular-nums">0</span>
-                <span class="text-[10px] text-zinc-400">FPS</span>
-            </div>
-        </div>
-    </header>
+  <script type="module">
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const ctx = overlay.getContext('2d');
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+    const sampleCanvas = document.getElementById('sampleCanvas');
+    const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
 
-    <!-- 自定义错误/权限提示弹窗（替代 alert） -->
-    <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
-        <div class="bg-red-950/90 backdrop-blur-xl border border-red-500/40 text-red-100 px-4 py-3.5 rounded-2xl shadow-2xl flex items-start gap-3">
-            <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-            </svg>
-            <div class="text-xs leading-relaxed">
-                <p id="toastTitle" class="font-semibold text-white mb-0.5">提示</p>
-                <p id="toastMsg" class="text-red-200/90"></p>
-            </div>
-        </div>
-    </div>
+    const toggleBtn = document.getElementById('toggleBtn');
+    const placeholder = document.getElementById('placeholder');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const engineTag = document.getElementById('engineTag');
+    const fpsBadge = document.getElementById('fpsBadge');
+    const errorBanner = document.getElementById('errorBanner');
+    const bpmValue = document.getElementById('bpmValue');
+    const heartIcon = document.getElementById('heartIcon');
+    const snrBadge = document.getElementById('snrBadge');
+    const bufferText = document.getElementById('bufferText');
+    const progressFill = document.getElementById('progressFill');
 
-    <!-- 底部唯一主控制按钮 -->
-    <footer class="relative z-20 safe-bottom px-6 flex justify-center items-center">
-        <button id="toggleBtn" type="button"
-            class="w-full max-w-xs h-14 rounded-full font-semibold text-base tracking-wide flex items-center justify-center gap-2.5 transition-all duration-300 active:scale-95 shadow-2xl bg-emerald-500 text-black hover:bg-emerald-400 btn-glow-start">
-            <!-- 按钮图标 -->
-            <svg id="btnIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
-            </svg>
-            <span id="btnLabel">启动摄像头</span>
-        </button>
-    </footer>
+    // 应用状态
+    let stream = null;
+    let isRunning = false;
+    let rafId = null;
+    let engineType = null; // 'native' | 'mediapipe'
+    let nativeDetector = null;
+    let mpDetector = null;
 
-    <!-- 核心逻辑：优先原生 FaceDetector API，平滑降级至 MediaPipe Tasks Vision -->
-    <script type="module">
-        import { FaceDetector as MPFaceDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    // 帧率计算
+    let frameCount = 0;
+    let lastFpsTime = performance.now();
+    let lastDetectTime = 0;
+    let currentFaces = [];
 
-        // DOM 元素引用
-        const video = document.getElementById('video');
-        const canvas = document.getElementById('overlay');
-        const ctx = canvas.getContext('2d');
-        const placeholder = document.getElementById('placeholder');
-        const toggleBtn = document.getElementById('toggleBtn');
-        const btnLabel = document.getElementById('btnLabel');
-        const btnIcon = document.getElementById('btnIcon');
-        const statusDot = document.getElementById('statusDot');
-        const statusText = document.getElementById('statusText');
-        const engineBadge = document.getElementById('engineBadge');
-        const metricsPanel = document.getElementById('metricsPanel');
-        const faceCountEl = document.getElementById('faceCount');
-        const fpsValueEl = document.getElementById('fpsValue');
-        const toast = document.getElementById('toast');
-        const toastTitle = document.getElementById('toastTitle');
-        const toastMsg = document.getElementById('toastMsg');
+    // rPPG 滑动时间窗口参数（约 10 秒）
+    const MAX_SAMPLES = 300;
+    const MIN_SAMPLES_FOR_BPM = 120; // 约 4 秒后开始给出初步心率
+    const MIN_HZ = 0.75; // 45 BPM
+    const MAX_HZ = 3.0;  // 180 BPM
+    let rgbBuffer = [];  // [{t, r, g, b}]
+    let filteredWave = [];
+    let lastBpmCalcTime = 0;
+    let smoothedBpm = null;
+    let lastBeatPulse = 0;
 
-        // 应用状态
-        let isRunning = false;
-        let isLoading = false;
-        let stream = null;
-        let rafId = null;
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add('show');
+      statusDot.className = 'dot error';
+      statusText.textContent = '异常';
+    }
 
-        // 检测引擎状态 ('native' | 'mediapipe')
-        let engineType = null;
-        let nativeDetector = null;
-        let mpDetector = null;
+    function clearError() {
+      errorBanner.classList.remove('show');
+      errorBanner.textContent = '';
+    }
 
-        // FPS 计算变量
-        let frameCount = 0;
-        let lastFpsTime = performance.now();
-        let lastVideoTime = -1;
-        let toastTimer = null;
+    function resizeWaveCanvas() {
+      const rect = waveCanvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      waveCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      waveCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    }
+    window.addEventListener('resize', resizeWaveCanvas);
+    resizeWaveCanvas();
 
-        /**
-         * 显示友好的悬浮提示（替代 alert）
-         */
-        function showToast(title, message, duration = 5000) {
-            toastTitle.textContent = title;
-            toastMsg.textContent = message;
-            toast.classList.remove('opacity-0', '-translate-y-2');
-            toast.classList.add('opacity-100', 'translate-y-0');
+    // 1. 初始化人脸检测引擎：优先原生 FaceDetector，降级 MediaPipe Tasks Vision
+    async function initEngine() {
+      if ('FaceDetector' in window) {
+        try {
+          nativeDetector = new window.FaceDetector({ maxDetectedFaces: 1, fastMode: true });
+          engineType = 'native';
+          engineTag.textContent = 'Native API';
+          return true;
+        } catch (_) {}
+      }
 
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toast.classList.remove('opacity-100', 'translate-y-0');
-                toast.classList.add('opacity-0', '-translate-y-2');
-            }, duration);
-        }
-
-        /**
-         * 更新 Canvas 物理像素尺寸以匹配容器，适配高分屏 DPR
-         */
-        function resizeCanvas() {
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
-            const width = window.innerWidth;
-            const height = window.innerHeight;
-            canvas.width = width * dpr;
-            canvas.height = height * dpr;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-
-        /**
-         * 初始化人脸检测引擎：优先原生 FaceDetector API，失败自动降级到 MediaPipe
-         */
-        async function initDetector() {
-            if (engineType) return true;
-
-            statusText.textContent = '加载模型';
-            engineBadge.textContent = '初始化中';
-
-            // 1. 尝试浏览器原生 FaceDetector API (Android Chrome 支持)
-            if ('FaceDetector' in window) {
-                try {
-                    const testDetector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 5 });
-                    // 创建空白 canvas 进行一次轻量探测，防止部分浏览器仅暴露构造函数但实际报错
-                    const probe = document.createElement('canvas');
-                    probe.width = 10;
-                    probe.height = 10;
-                    await testDetector.detect(probe);
-
-                    nativeDetector = testDetector;
-                    engineType = 'native';
-                    engineBadge.textContent = '原生引擎';
-                    return true;
-                } catch (err) {
-                    console.warn('原生 FaceDetector 不可用，降级至 MediaPipe:', err);
-                }
-            }
-
-            // 2. 平滑降级使用 MediaPipe Tasks Vision
-            try {
-                const vision = await FilesetResolver.forVisionTasks(
-                    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-                );
-                mpDetector = await MPFaceDetector.createFromOptions(vision, {
-                    baseOptions: {
-                        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
-                        delegate: 'GPU'
-                    },
-                    runningMode: 'VIDEO',
-                    minDetectionConfidence: 0.55
-                });
-                engineType = 'mediapipe';
-                engineBadge.textContent = 'MediaPipe';
-                return true;
-            } catch (err) {
-                console.error('MediaPipe 加载失败:', err);
-                showToast('检测引擎加载失败', '请检查网络连接后重试（需要加载 AI 人脸检测模型）。');
-                engineBadge.textContent = '加载失败';
-                return false;
-            }
-        }
-
-        /**
-         * 将视频坐标映射到 object-cover 全屏显示后的屏幕坐标，并同步水平镜像翻转
-         */
-        function mapBoxToScreen(box) {
-            const vw = video.videoWidth;
-            const vh = video.videoHeight;
-            const cw = window.innerWidth;
-            const ch = window.innerHeight;
-
-            if (!vw || !vh) return null;
-
-            const scale = Math.max(cw / vw, ch / vh);
-            const renderedW = vw * scale;
-            const renderedH = vh * scale;
-            const offsetX = (cw - renderedW) / 2;
-            const offsetY = (ch - renderedH) / 2;
-
-            // 计算未镜像前的屏幕坐标
-            const rawX = box.x * scale + offsetX;
-            const y = box.y * scale + offsetY;
-            const width = box.width * scale;
-            const height = box.height * scale;
-
-            // 水平镜像翻转 X 轴，与前置自拍视频完全对齐
-            const mirroredX = cw - rawX - width;
-
-            return { x: mirroredX, y, width, height };
-        }
-
-        /**
-         * 绘制科技感人脸矩形方框（四角高亮边框 + 轻微发光效果）
-         */
-        function drawTechBox(rect) {
-            const { x, y, width, height } = rect;
-            const cornerLen = Math.max(18, Math.min(width, height) * 0.22);
-            const radius = 8;
-
-            ctx.save();
-
-            // 1. 半透明内部填充与细边框
-            ctx.fillStyle = 'rgba(16, 185, 129, 0.06)';
-            ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.roundRect(x, y, width, height, radius);
-            ctx.fill();
-            ctx.stroke();
-
-            // 2. 四角高亮发光边框
-            ctx.strokeStyle = '#34d399';
-            ctx.lineWidth = 3.5;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.shadowColor = '#10b981';
-            ctx.shadowBlur = 14;
-
-            ctx.beginPath();
-            // 左上角
-            ctx.moveTo(x, y + cornerLen);
-            ctx.lineTo(x, y + radius);
-            ctx.quadraticCurveTo(x, y, x + radius, y);
-            ctx.lineTo(x + cornerLen, y);
-            // 右上角
-            ctx.moveTo(x + width - cornerLen, y);
-            ctx.lineTo(x + width - radius, y);
-            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-            ctx.lineTo(x + width, y + cornerLen);
-            // 右下角
-            ctx.moveTo(x + width, y + height - cornerLen);
-            ctx.lineTo(x + width, y + height - radius);
-            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-            ctx.lineTo(x + width - cornerLen, y + height);
-            // 左下角
-            ctx.moveTo(x + cornerLen, y + height);
-            ctx.lineTo(x + radius, y + height);
-            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-            ctx.lineTo(x, y + height - cornerLen);
-            ctx.stroke();
-
-            // 3. 顶部小标签
-            ctx.shadowBlur = 0;
-            const tagText = 'FACE DETECTED';
-            ctx.font = '600 10px Inter, sans-serif';
-            const tagW = ctx.measureText(tagText).width + 14;
-            const tagY = Math.max(8, y - 24);
-            ctx.fillStyle = 'rgba(16, 185, 129, 0.9)';
-            ctx.beginPath();
-            ctx.roundRect(x, tagY, tagW, 18, 4);
-            ctx.fill();
-            ctx.fillStyle = '#000000';
-            ctx.fillText(tagText, x + 7, tagY + 12.5);
-
-            ctx.restore();
-        }
-
-        /**
-         * 实时追踪主循环
-         */
-        async function detectLoop() {
-            if (!isRunning) return;
-
-            if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-                lastVideoTime = video.currentTime;
-                const now = performance.now();
-
-                // 计算 FPS
-                frameCount++;
-                if (now - lastFpsTime >= 1000) {
-                    fpsValueEl.textContent = Math.round((frameCount * 1000) / (now - lastFpsTime));
-                    frameCount = 0;
-                    lastFpsTime = now;
-                }
-
-                let boxes = [];
-
-                try {
-                    if (engineType === 'native' && nativeDetector) {
-                        const faces = await nativeDetector.detect(video);
-                        boxes = faces.map(f => ({
-                            x: f.boundingBox.x,
-                            y: f.boundingBox.y,
-                            width: f.boundingBox.width,
-                            height: f.boundingBox.height
-                        }));
-                    } else if (engineType === 'mediapipe' && mpDetector) {
-                        const result = mpDetector.detectForVideo(video, now);
-                        boxes = (result.detections || []).map(d => ({
-                            x: d.boundingBox.originX,
-                            y: d.boundingBox.originY,
-                            width: d.boundingBox.width,
-                            height: d.boundingBox.height
-                        }));
-                    }
-                } catch (err) {
-                    console.warn('单帧检测异常:', err);
-                }
-
-                // 清空画布并绘制新方框
-                ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-                faceCountEl.textContent = boxes.length;
-
-                for (const box of boxes) {
-                    const rect = mapBoxToScreen(box);
-                    if (rect) drawTechBox(rect);
-                }
-            }
-
-            rafId = requestAnimationFrame(detectLoop);
-        }
-
-        /**
-         * 启动摄像头与人脸追踪
-         */
-        async function startCamera() {
-            if (isLoading || isRunning) return;
-
-            // 环境安全检查 (HTTPS / localhost)
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showToast('无法访问摄像头', '当前浏览器环境不支持或未处于 HTTPS 安全连接下，请使用 HTTPS 打开本页面。');
-                return;
-            }
-
-            isLoading = true;
-            btnLabel.textContent = '正在启动...';
-            toggleBtn.disabled = true;
-
-            try {
-                // 初始化检测引擎
-                const ready = await initDetector();
-                if (!ready) {
-                    resetUI();
-                    return;
-                }
-
-                // 请求前置摄像头高清晰度视频流
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: 'user',
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                });
-
-                video.srcObject = stream;
-                await video.play();
-
-                isRunning = true;
-                isLoading = false;
-                toggleBtn.disabled = false;
-                resizeCanvas();
-
-                // 切换 UI 为运行状态
-                video.classList.remove('hidden');
-                placeholder.classList.add('opacity-0', 'pointer-events-none');
-                metricsPanel.classList.remove('opacity-0');
-                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
-                statusText.textContent = '追踪中';
-
-                // 按钮切换为红色“停止摄像头”
-                toggleBtn.className = 'w-full max-w-xs h-14 rounded-full font-semibold text-base tracking-wide flex items-center justify-center gap-2.5 transition-all duration-300 active:scale-95 shadow-2xl bg-red-600 text-white hover:bg-red-500';
-                btnLabel.textContent = '停止摄像头';
-                btnIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5.25 7.5A2.25 2.25 0 017.5 5.25h9a2.25 2.25 0 012.25 2.25v9a2.25 2.25 0 01-2.25 2.25h-9a2.25 2.25 0 01-2.25-2.25v-9z" />';
-
-                lastFpsTime = performance.now();
-                frameCount = 0;
-                detectLoop();
-
-            } catch (err) {
-                console.error('摄像头启动失败:', err);
-                if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-                    showToast('权限被拒绝', '请在手机浏览器设置中允许本网页使用摄像头权限。');
-                } else if (err.name === 'NotFoundError') {
-                    showToast('未找到摄像头', '未检测到可用的前置摄像头设备。');
-                } else {
-                    showToast('启动失败', `无法开启摄像头：${err.message || '未知错误'}`);
-                }
-                stopCamera();
-            }
-        }
-
-        /**
-         * 停止摄像头并释放资源
-         */
-        function stopCamera() {
-            isRunning = false;
-            isLoading = false;
-
-            if (rafId) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
-
-            if (stream) {
-                stream.getTracks().forEach(track => track.stop());
-                stream = null;
-            }
-
-            video.srcObject = null;
-            ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-            resetUI();
-        }
-
-        /**
-         * 恢复初始就绪界面
-         */
-        function resetUI() {
-            isLoading = false;
-            toggleBtn.disabled = false;
-            video.classList.add('hidden');
-            placeholder.classList.remove('opacity-0', 'pointer-events-none');
-            metricsPanel.classList.add('opacity-0');
-            faceCountEl.textContent = '0';
-            fpsValueEl.textContent = '0';
-            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-zinc-500';
-            statusText.textContent = '就绪';
-
-            toggleBtn.className = 'w-full max-w-xs h-14 rounded-full font-semibold text-base tracking-wide flex items-center justify-center gap-2.5 transition-all duration-300 active:scale-95 shadow-2xl bg-emerald-500 text-black hover:bg-emerald-400 btn-glow-start';
-            btnLabel.textContent = '启动摄像头';
-            btnIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />';
-        }
-
-        // 绑定唯一主控制按钮点击事件
-        toggleBtn.addEventListener('click', () => {
-            if (isRunning) {
-                stopCamera();
-            } else {
-                startCamera();
-            }
+      try {
+        engineTag.textContent = '加载 MediaPipe…';
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const { FaceDetector, FilesetResolver } = vision;
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        mpDetector = await FaceDetector.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          minDetectionConfidence: 0.55
         });
+        engineType = 'mediapipe';
+        engineTag.textContent = 'MediaPipe';
+        return true;
+      } catch (err) {
+        engineTag.textContent = '引擎失败';
+        showError('人脸检测模型加载失败，请检查网络连接：' + (err.message || err));
+        return false;
+      }
+    }
 
-        // 监听窗口旋转与尺寸变化
-        window.addEventListener('resize', resizeCanvas);
-        window.addEventListener('load', resizeCanvas);
-    </script>
+    // 启动/停止摄像头
+    async function startCamera() {
+      clearError();
+      toggleBtn.disabled = true;
+      toggleBtn.textContent = '正在启动…';
+
+      if (!engineType) {
+        const ok = await initEngine();
+        if (!ok) {
+          toggleBtn.disabled = false;
+          toggleBtn.textContent = '启动摄像头';
+          return;
+        }
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: 'user' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30, max: 60 }
+          }
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        isRunning = true;
+        rgbBuffer = [];
+        filteredWave = [];
+        smoothedBpm = null;
+        currentFaces = [];
+        bpmValue.textContent = '--';
+        snrBadge.textContent = '采集中…';
+        progressFill.style.width = '0%';
+        bufferText.textContent = '采样缓冲: 0%';
+
+        placeholder.classList.add('hidden');
+        statusDot.className = 'dot active';
+        statusText.textContent = '追踪中';
+        toggleBtn.disabled = false;
+        toggleBtn.classList.add('running');
+        toggleBtn.textContent = '停止检测';
+
+        lastFpsTime = performance.now();
+        frameCount = 0;
+        rafId = requestAnimationFrame(loop);
+      } catch (err) {
+        toggleBtn.disabled = false;
+        toggleBtn.textContent = '启动摄像头';
+        showError('无法启动前置摄像头：请确认使用 HTTPS 网址访问并已允许摄像头权限。(' + (err.name || err.message) + ')');
+      }
+    }
+
+    function stopCamera() {
+      isRunning = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      waveCtx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+
+      placeholder.classList.remove('hidden');
+      statusDot.className = 'dot';
+      statusText.textContent = '已停止';
+      fpsBadge.textContent = '0 FPS';
+      bpmValue.textContent = '--';
+      snrBadge.textContent = '等待人脸';
+      bufferText.textContent = '采样缓冲: 0%';
+      progressFill.style.width = '0%';
+
+      toggleBtn.classList.remove('running');
+      toggleBtn.textContent = '启动摄像头';
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      if (isRunning) stopCamera();
+      else startCamera();
+    });
+
+    // 2. 在人脸框内计算额头与双颊 3 个 ROI 区域
+    function getROIs(face) {
+      const { x, y, width: w, height: h } = face;
+      return [
+        // 额头
+        { name: 'FH', x: x + w * 0.28, y: y + h * 0.12, w: w * 0.44, h: h * 0.16 },
+        // 左颊
+        { name: 'LC', x: x + w * 0.14, y: y + h * 0.48, w: w * 0.22, h: h * 0.18 },
+        // 右颊
+        { name: 'RC', x: x + w * 0.64, y: y + h * 0.48, w: w * 0.22, h: h * 0.18 }
+      ];
+    }
+
+    // 提取 ROI 的 RGB 空间均值
+    function sampleROIsRGB(rois) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+
+      // 缩小到 320 宽的离屏画布，大幅提升手机端采样速度
+      const scale = Math.min(1, 320 / vw);
+      const sw = Math.floor(vw * scale);
+      const sh = Math.floor(vh * scale);
+      if (sampleCanvas.width !== sw || sampleCanvas.height !== sh) {
+        sampleCanvas.width = sw;
+        sampleCanvas.height = sh;
+      }
+      sampleCtx.drawImage(video, 0, 0, sw, sh);
+
+      let sumR = 0, sumG = 0, sumB = 0, count = 0;
+
+      for (const roi of rois) {
+        const rx = Math.max(0, Math.floor(roi.x * scale));
+        const ry = Math.max(0, Math.floor(roi.y * scale));
+        const rw = Math.max(1, Math.min(sw - rx, Math.floor(roi.w * scale)));
+        const rh = Math.max(1, Math.min(sh - ry, Math.floor(roi.h * scale)));
+        if (rw <= 0 || rh <= 0) continue;
+
+        const img = sampleCtx.getImageData(rx, ry, rw, rh).data;
+        // 隔点采样降低 CPU 开销
+        for (let i = 0; i < img.length; i += 8) {
+          sumR += img[i];
+          sumG += img[i + 1];
+          sumB += img[i + 2];
+          count++;
+        }
+      }
+
+      if (count === 0) return null;
+      return { r: sumR / count, g: sumG / count, b: sumB / count };
+    }
+
+    // 3. POS (Plane-Orthogonal-to-Skin) 算法 + 去趋势 + 移动平均带通滤波
+    function computePOSAndBPM(buffer) {
+      const n = buffer.length;
+      if (n < MIN_SAMPLES_FOR_BPM) return null;
+
+      const t0 = buffer[0].t;
+      const tEnd = buffer[n - 1].t;
+      const durationSec = (tEnd - t0) / 1000;
+      if (durationSec < 3.0) return null;
+      const fs = (n - 1) / durationSec; // 实际采样率 Hz
+
+      // 均值归一化
+      let mR = 0, mG = 0, mB = 0;
+      for (let i = 0; i < n; i++) {
+        mR += buffer[i].r;
+        mG += buffer[i].g;
+        mB += buffer[i].b;
+      }
+      mR /= n; mG /= n; mB /= n;
+      if (mR < 1 || mG < 1 || mB < 1) return null;
+
+      const s1 = new Float32Array(n);
+      const s2 = new Float32Array(n);
+      let meanS1 = 0, meanS2 = 0;
+
+      for (let i = 0; i < n; i++) {
+        const rn = buffer[i].r / mR;
+        const gn = buffer[i].g / mG;
+        const bn = buffer[i].b / mB;
+        s1[i] = gn - bn;
+        s2[i] = -2 * rn + gn + bn;
+        meanS1 += s1[i];
+        meanS2 += s2[i];
+      }
+      meanS1 /= n; meanS2 /= n;
+
+      // 标准差自适应融合
+      let var1 = 0, var2 = 0;
+      for (let i = 0; i < n; i++) {
+        var1 += (s1[i] - meanS1) ** 2;
+        var2 += (s2[i] - meanS2) ** 2;
+      }
+      const std1 = Math.sqrt(var1 / n);
+      const std2 = Math.sqrt(var2 / n) || 1e-6;
+      const alpha = std1 / std2;
+
+      const pos = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        pos[i] = (s1[i] - meanS1) + alpha * (s2[i] - meanS2);
+      }
+
+      // 移动平均去趋势（高通）+ 平滑（低通）
+      const hpWin = Math.max(3, Math.floor(fs * 0.7));
+      const lpWin = Math.max(2, Math.floor(fs * 0.12));
+
+      const detrended = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - hpWin);
+        const b = Math.min(n - 1, i + hpWin);
+        let sum = 0;
+        for (let j = a; j <= b; j++) sum += pos[j];
+        detrended[i] = pos[i] - sum / (b - a + 1);
+      }
+
+      const smoothed = new Float32Array(n);
+      let meanSm = 0;
+      for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - lpWin);
+        const b = Math.min(n - 1, i + lpWin);
+        let sum = 0;
+        for (let j = a; j <= b; j++) sum += detrended[j];
+        smoothed[i] = sum / (b - a + 1);
+        meanSm += smoothed[i];
+      }
+      meanSm /= n;
+
+      // 加汉宁窗抑制频谱泄漏
+      const windowed = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+        windowed[i] = (smoothed[i] - meanSm) * w;
+      }
+
+      // 4. 在 [MIN_HZ, MAX_HZ] 内做精细 DFT 功率谱估计
+      let bestFreq = MIN_HZ;
+      let maxPower = -1;
+      let totalPower = 0;
+      let freqCount = 0;
+      const stepHz = 0.02; // 分辨率约 1.2 BPM
+
+      for (let f = MIN_HZ; f <= MAX_HZ; f += stepHz) {
+        let re = 0, im = 0;
+        const w = (2 * Math.PI * f) / fs;
+        for (let i = 0; i < n; i++) {
+          const angle = w * i;
+          re += windowed[i] * Math.cos(angle);
+          im -= windowed[i] * Math.sin(angle);
+        }
+        const power = re * re + im * im;
+        totalPower += power;
+        freqCount++;
+        if (power > maxPower) {
+          maxPower = power;
+          bestFreq = f;
+        }
+      }
+
+      const avgPower = totalPower / Math.max(1, freqCount);
+      const snr = avgPower > 0 ? maxPower / avgPower : 0;
+      const bpm = bestFreq * 60;
+
+      return {
+        bpm,
+        snr,
+        wave: smoothed
+      };
+    }
+
+    // 绘制实时 PPG 脉搏波形
+    function drawWave(wave) {
+      const w = waveCanvas.width;
+      const h = waveCanvas.height;
+      waveCtx.clearRect(0, 0, w, h);
+
+      // 中线
+      waveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+      waveCtx.lineWidth = 1;
+      waveCtx.beginPath();
+      waveCtx.moveTo(0, h / 2);
+      waveCtx.lineTo(w, h / 2);
+      waveCtx.stroke();
+
+      if (!wave || wave.length < 10) return;
+
+      const showLen = Math.min(wave.length, 160);
+      const start = wave.length - showLen;
+      let minV = Infinity, maxV = -Infinity;
+      for (let i = start; i < wave.length; i++) {
+        if (wave[i] < minV) minV = wave[i];
+        if (wave[i] > maxV) maxV = wave[i];
+      }
+      const range = Math.max(1e-5, maxV - minV);
+      const pad = h * 0.16;
+
+      waveCtx.strokeStyle = '#ff4769';
+      waveCtx.lineWidth = Math.max(2, window.devicePixelRatio || 1.5);
+      waveCtx.lineJoin = 'round';
+      waveCtx.lineCap = 'round';
+      waveCtx.beginPath();
+
+      for (let i = 0; i < showLen; i++) {
+        const x = (i / (showLen - 1)) * w;
+        const norm = (wave[start + i] - minV) / range;
+        const y = h - pad - norm * (h - pad * 2);
+        if (i === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
+      }
+      waveCtx.stroke();
+    }
+
+    // 绘制人脸矩形框与 ROI 区域
+    function drawOverlay(faces) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+      if (overlay.width !== vw || overlay.height !== vh) {
+        overlay.width = vw;
+        overlay.height = vh;
+      }
+      ctx.clearRect(0, 0, vw, vh);
+
+      for (const face of faces) {
+        const { x, y, width: w, height: h } = face;
+
+        // 外围细线框
+        ctx.strokeStyle = 'rgba(0, 229, 160, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+
+        // 四角高亮折角
+        const len = Math.max(18, Math.min(w, h) * 0.18);
+        ctx.strokeStyle = '#00e5a0';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        // 左上
+        ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+        // 右上
+        ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+        // 左下
+        ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
+        // 右下
+        ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
+        ctx.stroke();
+
+        // ROI 额头与双颊虚线框
+        const rois = getROIs(face);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        for (const roi of rois) {
+          ctx.fillRect(roi.x, roi.y, roi.w, roi.h);
+          ctx.strokeRect(roi.x, roi.y, roi.w, roi.h);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 主循环
+    async function loop(now) {
+      if (!isRunning) return;
+
+      // 计算 FPS
+      frameCount++;
+      if (now - lastFpsTime >= 1000) {
+        fpsBadge.textContent = `${frameCount} FPS`;
+        frameCount = 0;
+        lastFpsTime = now;
+      }
+
+      if (video.readyState >= 2) {
+        // 节流人脸检测（约 20Hz，节省手机电量与发热）
+        if (now - lastDetectTime > 50) {
+          lastDetectTime = now;
+          try {
+            if (engineType === 'native' && nativeDetector) {
+              const res = await nativeDetector.detect(video);
+              currentFaces = res.map(f => ({
+                x: f.boundingBox.x,
+                y: f.boundingBox.y,
+                width: f.boundingBox.width,
+                height: f.boundingBox.height
+              }));
+            } else if (engineType === 'mediapipe' && mpDetector) {
+              const res = mpDetector.detectForVideo(video, now);
+              currentFaces = (res.detections || []).map(d => ({
+                x: d.boundingBox.originX,
+                y: d.boundingBox.originY,
+                width: d.boundingBox.width,
+                height: d.boundingBox.height
+              }));
+            }
+          } catch (_) {}
+        }
+
+        drawOverlay(currentFaces);
+
+        // rPPG 采集与计算
+        if (currentFaces.length > 0) {
+          const rois = getROIs(currentFaces[0]);
+          const rgb = sampleROIsRGB(rois);
+          if (rgb) {
+            rgbBuffer.push({ t: now, r: rgb.r, g: rgb.g, b: rgb.b });
+            if (rgbBuffer.length > MAX_SAMPLES) rgbBuffer.shift();
+
+            const pct = Math.min(100, Math.round((rgbBuffer.length / MAX_SAMPLES) * 100));
+            progressFill.style.width = `${pct}%`;
+            bufferText.textContent = `采样缓冲: ${pct}%`;
+
+            // 每 350ms 更新一次频谱与心率
+            if (now - lastBpmCalcTime > 350 && rgbBuffer.length >= MIN_SAMPLES_FOR_BPM) {
+              lastBpmCalcTime = now;
+              const result = computePOSAndBPM(rgbBuffer);
+              if (result) {
+                filteredWave = result.wave;
+                // 指数平滑滤波避免数值跳动过快
+                if (smoothedBpm === null) smoothedBpm = result.bpm;
+                else smoothedBpm = smoothedBpm * 0.72 + result.bpm * 0.28;
+
+                bpmValue.textContent = Math.round(smoothedBpm);
+
+                if (result.snr >= 4.0) snrBadge.textContent = `信号优 (${result.snr.toFixed(1)})`;
+                else if (result.snr >= 2.2) snrBadge.textContent = `信号中 (${result.snr.toFixed(1)})`;
+                else snrBadge.textContent = `信号弱 · 请静止`;
+              }
+            }
+
+            // 跟随估算 BPM 做心跳动效
+            if (smoothedBpm) {
+              const interval = 60000 / smoothedBpm;
+              if (now - lastBeatPulse > interval) {
+                lastBeatPulse = now;
+                heartIcon.style.transform = 'scale(1.28)';
+                setTimeout(() => { heartIcon.style.transform = 'scale(1)'; }, 120);
+              }
+            }
+          }
+        } else {
+          // 丢失人脸时提示
+          snrBadge.textContent = '未检测到人脸';
+        }
+
+        drawWave(filteredWave);
+      }
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // 预加载检测引擎
+    initEngine();
+  </script>
 </body>
 </html>
