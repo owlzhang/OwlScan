@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AI 人脸追踪 & rPPG 实时心率 (v0.2 alpha)</title>
+  <title>OwlScan - 实时生命体征 (v0.2 alpha)</title>
   <style>
     :root {
       --bg: #05070a;
@@ -103,7 +103,7 @@
     .icon-frame::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
     .icon-frame::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
 
-    .placeholder h1 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+    .placeholder h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; letter-spacing: 0.4px; }
     .placeholder p { font-size: 13px; color: var(--muted); line-height: 1.55; max-width: 290px; }
 
     .error-banner {
@@ -241,8 +241,8 @@
             <path d="M5 20a7 7 0 0 1 14 0"></path>
           </svg>
         </div>
-        <h1>人脸追踪 &amp; rPPG 实时心率</h1>
-        <p>自动识别刘海/头发遮挡并屏蔽无效 ROI，同时放宽频谱上限至 190 BPM 以适配运动后高心率。</p>
+        <h1>OwlScan</h1>
+        <p>非接触式光学生命体征监测 · 自动识别刘海遮挡并屏蔽无效 ROI，支持最高 190 BPM 实时心率检测。</p>
       </div>
     </div>
 
@@ -277,7 +277,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title" id="modalTitle">
-          更新内容
+          OwlScan 更新内容
           <span class="ver-tag">v0.2 alpha</span>
         </div>
       </div>
@@ -286,6 +286,7 @@
         <div>平台：Web App（适配三星 S26 Ultra）</div>
       </div>
       <ul class="changelog-list">
+        <li><strong>v0.2：</strong>正式更名为 OwlScan，为后续扩展血压、血氧（SpO₂）等生命体征预留架构</li>
         <li><strong>v0.2：</strong>新增 ROI 有效皮肤占比检测，额头被刘海遮挡时自动屏蔽（灰框显示），仅用干净双颊计算</li>
         <li><strong>v0.2：</strong>频谱上限提升至 190 BPM（适配儿童及运动后高心率），减弱低通滤波对高频脉搏的衰减</li>
         <li><strong>v0.2：</strong>收紧高通去趋势窗口，进一步压制呼吸/晃动产生的 50~65 BPM 低频假峰</li>
@@ -340,9 +341,8 @@
     let lastFpsTime = performance.now();
     let lastDetectTime = 0;
     let currentFaces = [];
-    let lastRoiStatuses = []; // 记录每个 ROI 是否有效，用于画图区分颜色
+    let lastRoiStatuses = [];
 
-    // 关键调整：放宽到 190 BPM，适配儿童与运动后高心率
     const WINDOW_MS = 10000;
     const MIN_WINDOW_MS = 4500;
     const TARGET_FS = 30;
@@ -494,16 +494,12 @@
     function getROIs(face) {
       const { x, y, width: w, height: h } = face;
       return [
-        // 额头（可能被刘海遮挡，后续通过皮肤占比自动决定是否启用）
         { name: '额', x: x + w * 0.25, y: Math.max(0, y - h * 0.16), w: w * 0.50, h: h * 0.18 },
-        // 左颊（适当扩大，避开眼角和嘴角）
         { name: '左颊', x: x + w * 0.08, y: y + h * 0.37, w: w * 0.22, h: h * 0.18 },
-        // 右颊
         { name: '右颊', x: x + w * 0.70, y: y + h * 0.37, w: w * 0.22, h: h * 0.18 }
       ];
     }
 
-    // 逐 ROI 评估有效皮肤像素占比，自动屏蔽被头发/阴影遮挡的框
     function sampleROIsRGB(rois) {
       const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return null;
@@ -537,7 +533,6 @@
         for (let i = 0; i < img.length; i += 8) {
           const r = img[i], g = img[i + 1], b = img[i + 2];
           totalCount++;
-          // 更严格的肤色判定：排除黑发、阴影及过曝反光
           if (r > 70 && g > 45 && b > 25 && r < 245 && g < 238 && b < 230 && r > g + 8 && r > b + 12) {
             roiR += r; roiG += g; roiB += b;
             validCount++;
@@ -626,8 +621,6 @@
         pos[i] = (s1[i] - meanS1) + alpha * (s2[i] - meanS2);
       }
 
-      // 收紧高通去趋势窗口（0.42s），更彻底压制呼吸/身体微动产生的 50~65 BPM 低频假峰
-      // 取消强低通平滑（改为半宽 1 帧，仅滤除极高频噪点），保留 120~190 BPM 脉搏能量
       const hpWin = Math.floor(TARGET_FS * 0.42);
       const lpWin = 1;
 
@@ -746,7 +739,6 @@
             ctx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
             ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
           } else {
-            // 被头发或阴影遮挡，灰色虚线表示已自动忽略
             ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
             ctx.fillStyle = 'rgba(148, 163, 184, 0.08)';
           }
